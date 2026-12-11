@@ -106,6 +106,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setPointSize(raw)
     }
 
+    /** F4: enciende o apaga la magnetosfera 3D (por defecto apagada). */
+    fun setShowMagnetosphere(show: Boolean) {
+        renderer.setShowMagnetosphere(show)
+    }
+
+    /** F4: viento solar para la forma Shue (Bz nT, Dp nPa). */
+    fun setMagnetosphereParams(bzNT: Float, dpNPa: Float) {
+        renderer.setMagnetosphereParams(bzNT, dpNPa)
+    }
+
     /** F3: enciende o apaga la capa de aurora 3D (por defecto apagada). */
     fun setShowAurora(show: Boolean) {
         renderer.setShowAurora(show)

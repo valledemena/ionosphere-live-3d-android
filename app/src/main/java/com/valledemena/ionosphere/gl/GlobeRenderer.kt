@@ -183,6 +183,16 @@ class GlobeRenderer(
     private var auroraAltitudeRe = 1.035f
     private var auroraOpacity = 1.0f
 
+    // F4: capa de magnetosfera 3D, apagada por defecto. `bzNT`/`dpNPa` son los
+    // parametros de viento solar que [MagnetosphereRenderer] pasa a
+    // `MagnetosphereGeometry.buildMagnetopause`. Valores no finitos => no se
+    // dibuja (no se inventa magnetosfera).
+    private var magnetosphere: MagnetosphereRenderer? = null
+    @Volatile private var magnetosphere3dEnabled = false
+    @Volatile private var magnetosphereBzNT = Float.NaN
+    @Volatile private var magnetosphereDpNPa = Float.NaN
+    private var magnetosphereOpacity = 1.0f
+
     // R4.5 P4b: capa de cortina, apagada por defecto (`SliceLayer.h:41`). El
     // volumen se inyecta y hoy es null: R4.6 cablea `profileGrid` +
     // `buildDensityVolume` y con eso llega el gate visual.
@@ -266,6 +276,10 @@ class GlobeRenderer(
         // libera antes de crear la nueva (handles de un contexto perdido).
         aurora?.release()
         aurora = AuroraRenderer().also { it.init() }
+        // F4: capa de magnetosfera 3D. Si la superficie se recrea, la anterior
+        // se libera antes de crear la nueva (handles de un contexto perdido).
+        magnetosphere?.release()
+        magnetosphere = MagnetosphereRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
@@ -439,6 +453,11 @@ class GlobeRenderer(
         // no dibuja nada.
         drawAurora()
 
+        // F4: magnetosfera 3D despues de la aurora y antes de la atmosfera
+        // (aditivo, marco solar al Sol). Apagada por defecto; sin parametros
+        // validos no dibuja nada.
+        drawMagnetosphere()
+
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
             // sin escribir z (mirror de web builders.ts L122-138). Restauracion completa
@@ -568,6 +587,22 @@ class GlobeRenderer(
         val layer = aurora ?: return
         val values = auroraValues ?: return
         layer.draw(values, auroraW, auroraH, auroraAltitudeRe, mvp, auroraOpacity)
+    }
+
+    /**
+     * F4: dibuja la capa de magnetosfera 3D. Solo corre con la capa encendida y
+     * parametros finitos presentes; sin datos no se dibuja ni se toca GL.
+     *
+     * Se pasa `viewProjection` (no `mvp`) como clave del mundo: la geometria
+     * llega en el marco solar y `MagnetosphereRenderer` la gira con su rotacion
+     * (1,0,0)->sunDir que ya apunta al Sol en el mundo, asi que aplicarle el
+     * `model` de la Tierra (que `mvp` ya incluye) seria doblar la rotacion.
+     */
+    private fun drawMagnetosphere() {
+        if (!magnetosphere3dEnabled) return
+        val layer = magnetosphere ?: return
+        if (!magnetosphereBzNT.isFinite() || !magnetosphereDpNPa.isFinite()) return
+        layer.draw(viewProjection, sunDir, magnetosphereBzNT, magnetosphereDpNPa, magnetosphereOpacity)
     }
 
     /**
@@ -966,6 +1001,35 @@ class GlobeRenderer(
         aurora?.release()
         aurora = null
         auroraValues = null
+    }
+
+    // ---- F4 magnetosfera 3D ----
+
+    /**
+     * F4: enciende/apaga la capa de magnetosfera 3D. Por defecto apagada. Solo
+     * dibuja con parametros finitos presentes (`setMagnetosphereParams`).
+     */
+    fun setShowMagnetosphere(show: Boolean) {
+        if (magnetosphere3dEnabled == show) return
+        magnetosphere3dEnabled = show
+        requestFrame()
+    }
+
+    /**
+     * F4: alimenta el estado del viento solar. `bzNT`/`dpNPa` no finitos => la
+     * capa no dibuja (no se inventa magnetosfera). `null` no procede: usa NaN.
+     */
+    fun setMagnetosphereParams(bzNT: Float, dpNPa: Float) {
+        if (magnetosphereBzNT == bzNT && magnetosphereDpNPa == dpNPa) return
+        magnetosphereBzNT = bzNT
+        magnetosphereDpNPa = dpNPa
+        requestFrame()
+    }
+
+    /** F4: libera la capa. Idempotente sin GL si ya estaba liberada. */
+    fun disposeMagnetosphereLayer() {
+        magnetosphere?.release()
+        magnetosphere = null
     }
 
     private fun requestFrame() {

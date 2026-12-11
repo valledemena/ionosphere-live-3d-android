@@ -111,6 +111,17 @@ class HudStore internal constructor(
 
     fun isAurora3dEnabled(): Boolean = aurora3dEnabled
 
+    // F4: interruptor de la magnetosfera 3D, apagado por defecto. Mismo patron
+    // que [aurora3dEnabled]: el panel lo presenta y el propietario de la
+    // superficie lo propaga al renderer.
+    @Volatile private var magnetosphere3dEnabled = false
+
+    fun setMagnetosphere3dEnabled(show: Boolean) {
+        magnetosphere3dEnabled = show
+    }
+
+    fun isMagnetosphere3dEnabled(): Boolean = magnetosphere3dEnabled
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()

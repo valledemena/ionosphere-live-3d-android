@@ -74,6 +74,8 @@ fun HudPanel(
     onVolumeMode: (VolumeMode) -> Unit = {},
     aurora3dEnabled: Boolean = false,
     onAurora3dToggle: (Boolean) -> Unit = {},
+    magnetosphere3dEnabled: Boolean = false,
+    onMagnetosphere3dToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -127,6 +129,10 @@ fun HudPanel(
             AuroraSection(
                 on = aurora3dEnabled,
                 onToggle = onAurora3dToggle,
+            )
+            MagnetosphereSection(
+                on = magnetosphere3dEnabled,
+                onToggle = onMagnetosphere3dToggle,
             )
         }
     }
@@ -264,6 +270,29 @@ private fun AuroraSection(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "aurora",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = on, onCheckedChange = onToggle)
+    }
+}
+
+// ---- Seccion magnetosfera 3D (F4) ----
+
+/**
+ * Interruptor de la capa de magnetosfera 3D, apagado por defecto. Solo el
+ * toggle: los parametros de viento solar los decide el propietario de la
+ * superficie (via GlobeScreen), no el panel.
+ */
+@Composable
+private fun MagnetosphereSection(
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "magnetos",
             color = SLATE,
             fontSize = 11.sp,
             modifier = Modifier.width(52.dp),

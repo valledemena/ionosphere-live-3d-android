@@ -82,6 +82,10 @@ fun GlobeScreen(
     // readout sale del renderer, no se inventa aqui.
     // F3: toggle de la aurora 3D (estado canonico en HudStore) y datos.
     var aurora3d by remember { mutableStateOf(hudStore?.isAurora3dEnabled() ?: false) }
+    // F4: toggle de la magnetosfera 3D (estado canonico en HudStore).
+    var magnetosphere3d by remember {
+        mutableStateOf(hudStore?.isMagnetosphere3dEnabled() ?: false)
+    }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
     // R4.6.1: par A-B de la cortina elegido en el HUD y catalogo de estaciones
@@ -179,6 +183,32 @@ fun GlobeScreen(
     // muestra el prompt del oraculo.
     LaunchedEffect(view, aurora3d) {
         view?.setShowAurora(aurora3d)
+    }
+
+    LaunchedEffect(view, magnetosphere3d) {
+        view?.setShowMagnetosphere(magnetosphere3d)
+    }
+
+    // F4: parametros del viento solar (SpaceWeatherData.wind) para la forma Shue.
+    // Dp = 1.6726e-6 * n[cm^-3] * v[km/s]^2 nPa. Sin dato valido no se dibuja.
+    LaunchedEffect(view, hudStore) {
+        val surfaceView = view ?: return@LaunchedEffect
+        while (true) {
+            val sw = when (val o = hudStore?.kp()?.outcome) {
+                is Outcome.Live -> o.value
+                is Outcome.Cached -> o.value
+                else -> null
+            }
+            val wind = sw?.wind
+            if (wind == null || !wind.bz.isFinite() || !wind.density.isFinite() ||
+                !wind.speed.isFinite() || wind.speed <= 0.0 || wind.density < 0.0) {
+                surfaceView.setMagnetosphereParams(Float.NaN, Float.NaN)
+            } else {
+                val dpNPa = (1.6726e-6 * wind.density * wind.speed * wind.speed).toFloat()
+                surfaceView.setMagnetosphereParams(wind.bz.toFloat(), dpNPa)
+            }
+            delay(2_000L)
+        }
     }
 
     // F3: alimenta la aurora 3D con la rejilla Ovation real (sin dato no dibuja).
@@ -356,6 +386,12 @@ fun GlobeScreen(
                     aurora3d = on
                     hudStore.setAurora3dEnabled(on)
                     view?.setShowAurora(on)
+                },
+                magnetosphere3dEnabled = magnetosphere3d,
+                onMagnetosphere3dToggle = { on ->
+                    magnetosphere3d = on
+                    hudStore.setMagnetosphere3dEnabled(on)
+                    view?.setShowMagnetosphere(on)
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
