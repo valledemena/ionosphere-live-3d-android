@@ -1,5 +1,6 @@
 package com.valledemena.ionosphere.ui.hud
 
+import com.valledemena.ionosphere.data.model.AuroraData
 import com.valledemena.ionosphere.data.model.DstData
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.model.SpaceWeatherData
@@ -71,8 +72,14 @@ class HudStoreTest {
         ionoSource: HudSource<IonosondeData> = HudSource {
             Outcome.Failed(RuntimeException("sin iono"))
         },
+        auroraSource: HudSource<AuroraData> = HudSource {
+            Outcome.Failed(RuntimeException("sin aurora"))
+        },
         clock: () -> Long = { 0L },
-    ): HudStore = HudStore(swSource, dstSource, ionoSource, clock, CoroutineScope(Dispatchers.Default))
+    ): HudStore = HudStore(
+        swSource, dstSource, ionoSource, auroraSource, clock,
+        CoroutineScope(Dispatchers.Default),
+    )
 
     // ---- live: entradas con edad de la politica C4-C5 ----
 

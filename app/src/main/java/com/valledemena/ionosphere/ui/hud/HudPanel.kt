@@ -72,6 +72,8 @@ fun HudPanel(
     volumeMode: VolumeMode = VolumeMode.DENSITY,
     onVolumeToggle: (Boolean) -> Unit = {},
     onVolumeMode: (VolumeMode) -> Unit = {},
+    aurora3dEnabled: Boolean = false,
+    onAurora3dToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -121,6 +123,10 @@ fun HudPanel(
                 mode = volumeMode,
                 onToggle = onVolumeToggle,
                 onMode = onVolumeMode,
+            )
+            AuroraSection(
+                on = aurora3dEnabled,
+                onToggle = onAurora3dToggle,
             )
         }
     }
@@ -241,6 +247,28 @@ private fun VolumeSection(
                 fontSize = 11.sp,
             )
         }
+    }
+}
+
+// ---- Seccion aurora 3D (F3) ----
+
+/**
+ * Interruptor de la capa de aurora 3D, apagado por defecto. Solo el toggle:
+ * la geometria la deciede el propietario de la superficie, no el panel.
+ */
+@Composable
+private fun AuroraSection(
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "aurora",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = on, onCheckedChange = onToggle)
     }
 }
 

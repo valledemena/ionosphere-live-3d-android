@@ -1,10 +1,12 @@
 package com.valledemena.ionosphere.ui.hud
 
 import com.valledemena.ionosphere.data.DataTtl
+import com.valledemena.ionosphere.data.model.AuroraData
 import com.valledemena.ionosphere.data.model.DstData
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.model.SpaceWeatherData
 import com.valledemena.ionosphere.data.net.Outcome
+import com.valledemena.ionosphere.data.source.AuroraAdapter
 import com.valledemena.ionosphere.data.source.DstAdapter
 import com.valledemena.ionosphere.data.source.SpaceWeatherAdapter
 import com.valledemena.ionosphere.data.source.ionosondes.IonosondeAdapter
@@ -16,7 +18,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Seccion del HUD: cada una con su adapter, su TTL y su ciclo propio. */
-enum class HudSection { KP, DST, FOF2 }
+enum class HudSection { KP, DST, FOF2, AURORA }
 
 /**
  * Valor presentable: outcome crudo del adapter + etiqueta de edad con la
@@ -46,6 +48,7 @@ class HudStore internal constructor(
     swSource: HudSource<SpaceWeatherData>,
     dstSource: HudSource<DstData>,
     fof2Source: HudSource<IonosondeData>,
+    auroraSource: HudSource<AuroraData>,
     private val clock: () -> Long,
     private val scope: CoroutineScope,
     private val tickMs: Long = 1_000L,
@@ -95,6 +98,18 @@ class HudStore internal constructor(
     private val kpSlot = Slot(DataTtl.SPACE_WEATHER_MS, swSource)
     private val dstSlot = Slot(DataTtl.DST_MS, dstSource)
     private val fof2Slot = Slot(DataTtl.IONOSONDES_DATA_MS, fof2Source)
+    private val auroraSlot = Slot(DataTtl.AURORA_MS, auroraSource)
+
+    // F3: interruptor de la aurora 3D, apagado por defecto. Estado canonico
+    // del toggle; el panel lo presenta y el propietario de la superficie lo
+    // lee para propagarlo al renderer.
+    @Volatile private var aurora3dEnabled = false
+
+    fun setAurora3dEnabled(show: Boolean) {
+        aurora3dEnabled = show
+    }
+
+    fun isAurora3dEnabled(): Boolean = aurora3dEnabled
 
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
@@ -103,6 +118,7 @@ class HudStore internal constructor(
             HudSection.KP to kpSlot.attempt(nowMs),
             HudSection.DST to dstSlot.attempt(nowMs),
             HudSection.FOF2 to fof2Slot.attempt(nowMs),
+            HudSection.AURORA to auroraSlot.attempt(nowMs),
         )
     }
 
@@ -111,6 +127,7 @@ class HudStore internal constructor(
     fun kp(): HudEntry<SpaceWeatherData>? = kpSlot.entry
     fun dst(): HudEntry<DstData>? = dstSlot.entry
     fun fof2(): HudEntry<IonosondeData>? = fof2Slot.entry
+    fun aurora(): HudEntry<AuroraData>? = auroraSlot.entry
 
     // ---- ciclo foreground-only (DATA_CONTRACT s5) ----
 
@@ -150,6 +167,7 @@ class HudStore internal constructor(
             spaceWeather: SpaceWeatherAdapter,
             dst: DstAdapter,
             ionosondes: IonosondeAdapter,
+            aurora: AuroraAdapter,
             clock: () -> Long = System::currentTimeMillis,
             scope: CoroutineScope,
             tickMs: Long = 1_000L,
@@ -157,6 +175,7 @@ class HudStore internal constructor(
             swSource = HudSource<SpaceWeatherData> { spaceWeather.fetch() },
             dstSource = HudSource<DstData> { dst.fetch() },
             fof2Source = HudSource<IonosondeData> { ionosondes.fetch() },
+            auroraSource = HudSource<AuroraData> { aurora.fetch() },
             clock = clock,
             scope = scope,
             tickMs = tickMs,

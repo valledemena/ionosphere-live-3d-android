@@ -18,6 +18,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.valledemena.ionosphere.core.AuroraGeometry
 import com.valledemena.ionosphere.core.ReplaySettings
 import com.valledemena.ionosphere.core.SolarPosition
 import com.valledemena.ionosphere.core.iono.F107_DEFAULT
@@ -79,6 +80,8 @@ fun GlobeScreen(
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     // R4.5 P4b: la cortina arranca apagada (`SliceLayer.h:41`); el estado del
     // readout sale del renderer, no se inventa aqui.
+    // F3: toggle de la aurora 3D (estado canonico en HudStore) y datos.
+    var aurora3d by remember { mutableStateOf(hudStore?.isAurora3dEnabled() ?: false) }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
     // R4.6.1: par A-B de la cortina elegido en el HUD y catalogo de estaciones
@@ -174,6 +177,29 @@ fun GlobeScreen(
     // R4.5 P4b: toggle de la cortina + refresco del readout al mismo ritmo que
     // el resto del HUD. Sin volumen inyectado, `hasData` es false y el panel
     // muestra el prompt del oraculo.
+    LaunchedEffect(view, aurora3d) {
+        view?.setShowAurora(aurora3d)
+    }
+
+    // F3: alimenta la aurora 3D con la rejilla Ovation real (sin dato no dibuja).
+    LaunchedEffect(view, hudStore) {
+        val surfaceView = view ?: return@LaunchedEffect
+        if (hudStore == null) return@LaunchedEffect
+        while (true) {
+            val data = when (val o = hudStore.aurora()?.outcome) {
+                is Outcome.Live -> o.value
+                is Outcome.Cached -> o.value
+                else -> null
+            }
+            if (data == null || data.cells.isEmpty()) {
+                surfaceView.setAurora(null)
+            } else {
+                surfaceView.setAurora(AuroraGeometry.cellsToGrid(data.cells), 72, 72)
+            }
+            delay(2_000L)
+        }
+    }
+
     LaunchedEffect(view, sliceOn) {
         val surfaceView = view ?: return@LaunchedEffect
         surfaceView.setShowSlice(sliceOn)
@@ -325,6 +351,12 @@ fun GlobeScreen(
                 volumeStatus = volumeStatus,
                 onVolumeToggle = { volumeOn = it },
                 onVolumeMode = { volumeMode = it },
+                aurora3dEnabled = aurora3d,
+                onAurora3dToggle = { on ->
+                    aurora3d = on
+                    hudStore.setAurora3dEnabled(on)
+                    view?.setShowAurora(on)
+                },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp),

@@ -36,6 +36,9 @@ class MoonRenderer {
     private var uSunDir = -1
     private var uTex = -1
     private var uHasTex = -1
+    private var aPos = -1
+    private var aNormal = -1
+    private var aUv = -1
     private val model = FloatArray(16)
     private val mvp = FloatArray(16)
 
@@ -46,6 +49,9 @@ class MoonRenderer {
         uSunDir = GLES20.glGetUniformLocation(program, "uSunDir")
         uTex = GLES20.glGetUniformLocation(program, "uTex")
         uHasTex = GLES20.glGetUniformLocation(program, "uHasTex")
+        aPos = GLES20.glGetAttribLocation(program, "aPos")
+        aNormal = GLES20.glGetAttribLocation(program, "aNormal")
+        aUv = GLES20.glGetAttribLocation(program, "aUv")
         uploadMesh()
     }
 
@@ -105,9 +111,9 @@ class MoonRenderer {
     private fun uploadMesh() {
         vao = IntArray(1).also { GLES30.glGenVertexArrays(1, it, 0) }[0]
         GLES30.glBindVertexArray(vao)
-        positionBuffer = uploadFloatAttribute(0, mesh.positions, 3)
-        normalBuffer = uploadFloatAttribute(1, mesh.normals, 3)
-        uvBuffer = uploadFloatAttribute(2, mesh.uvs, 2)
+        positionBuffer = uploadFloatAttribute(aPos, mesh.positions, 3)
+        normalBuffer = uploadFloatAttribute(aNormal, mesh.normals, 3)
+        uvBuffer = uploadFloatAttribute(aUv, mesh.uvs, 2)
         val buffers = IntArray(1)
         GLES20.glGenBuffers(1, buffers, 0)
         indexBuffer = buffers[0]
@@ -150,9 +156,9 @@ class MoonRenderer {
     }
 
     private val VERT = """
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec3 aNormal;
-layout(location=2) in vec2 aUv;
+in vec3 aPos;
+in vec3 aNormal;
+in vec2 aUv;
 uniform mat4 uMvp, uModel;
 uniform vec3 uSunDir;
 out vec2 vUv;
@@ -166,6 +172,7 @@ void main() {
 """
 
     private val FRAG = """
+precision mediump float;
 in vec2 vUv;
 in float vLight;
 uniform sampler2D uTex;

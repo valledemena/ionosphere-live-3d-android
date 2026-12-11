@@ -171,6 +171,18 @@ class GlobeRenderer(
     @Volatile private var pickRequest: PickRequest? = null
     @Volatile var onStationPick: ((String?) -> Unit)? = null
 
+    // F3: capa de aurora 3D, apagada por defecto. `auroraValues` es la grilla
+    // cruda que [AuroraRenderer] convierte con `AuroraGeometry.buildOval`
+    // (intercalada pos(3)+color(3), GL_LINES, esfera unidad en R_E). Sin grilla
+    // o con la capa apagada no se dibuja: no se inventa aurora.
+    private var aurora: AuroraRenderer? = null
+    @Volatile private var aurora3dEnabled = false
+    @Volatile private var auroraValues: FloatArray? = null
+    private var auroraW = 0
+    private var auroraH = 0
+    private var auroraAltitudeRe = 1.035f
+    private var auroraOpacity = 1.0f
+
     // R4.5 P4b: capa de cortina, apagada por defecto (`SliceLayer.h:41`). El
     // volumen se inyecta y hoy es null: R4.6 cablea `profileGrid` +
     // `buildDensityVolume` y con eso llega el gate visual.
@@ -250,6 +262,10 @@ class GlobeRenderer(
         moon = MoonRenderer().also { it.init() }
         moonTextureId = uploadTextureFromAsset("moon-1k.jpg", srgb = true) ?: 0
         stationPoints = StationPointsRenderer().also { it.init() }
+        // F3: capa de aurora 3D. Si la superficie se recrea, la anterior se
+        // libera antes de crear la nueva (handles de un contexto perdido).
+        aurora?.release()
+        aurora = AuroraRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
@@ -418,6 +434,11 @@ class GlobeRenderer(
         // de capas de datos del oraculo). Apagado por defecto: no toca GL.
         drawVolume()
 
+        // F3: aurora 3D despues del globo (depth test ON contra la Tierra) y
+        // antes de la atmosfera (aditivo). Apagada por defecto; sin geometria
+        // no dibuja nada.
+        drawAurora()
+
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
             // sin escribir z (mirror de web builders.ts L122-138). Restauracion completa
@@ -536,6 +557,17 @@ class GlobeRenderer(
         }
         val draw = plan.draw ?: return
         layer.draw(draw, viewProjection, cameraEye, sunDir)
+    }
+
+    /**
+     * F3: dibuja la capa de aurora 3D. Solo corre con la capa encendida y
+     * geometria valida presente; sin datos no se dibuja ni se toca GL.
+     */
+    private fun drawAurora() {
+        if (!aurora3dEnabled) return
+        val layer = aurora ?: return
+        val values = auroraValues ?: return
+        layer.draw(values, auroraW, auroraH, auroraAltitudeRe, mvp, auroraOpacity)
     }
 
     /**
@@ -896,6 +928,44 @@ class GlobeRenderer(
         volumeLayer?.dispose()
         volumeLayer = null
         volumeKey = null
+    }
+
+    // ---- F3 aurora 3D ----
+
+    /**
+     * F3: enciende/apaga la capa de aurora 3D. Por defecto apagada. Solo
+     * dibuja con geometria presente (`setAurora`).
+     */
+    fun setShowAurora(show: Boolean) {
+        if (aurora3dEnabled == show) return
+        aurora3dEnabled = show
+        requestFrame()
+    }
+
+    /**
+     * F3: alimenta la grilla cruda de aurora (que [AuroraRenderer] convierte
+     * con `AuroraGeometry.buildOval`). `null` (o sin datos validos) => no se
+     * dibuja; nada se fabrica aqui.
+     */
+    fun setAurora(
+        values: FloatArray?,
+        w: Int = 0,
+        h: Int = 0,
+        altitudeRe: Float = 1.035f,
+    ) {
+        if (auroraValues === values) return
+        auroraValues = values
+        auroraW = w
+        auroraH = h
+        auroraAltitudeRe = altitudeRe
+        requestFrame()
+    }
+
+    /** F3: libera la capa. Idempotente sin GL si ya estaba liberada. */
+    fun disposeAuroraLayer() {
+        aurora?.release()
+        aurora = null
+        auroraValues = null
     }
 
     private fun requestFrame() {

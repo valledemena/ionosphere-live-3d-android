@@ -50,3 +50,16 @@
   comprobacion visual. Sin PASS visual sin captura.
 - Assets con procedencia en `docs/ASSETS.md` del Android.
 - Flags OFF por defecto cuando la capa cambia el aspecto base.
+
+
+## Estado 2026-12-12
+
+- **F1 estrellas**: hecho (StarfieldRenderer + StarfieldTest JVM).
+- **F2 Luna**: hecho (textura LRO, luz solar, 48x24, limbo).
+- **F3 aurora 3D**: hecho. GLM (AuroraRenderer + flag HUD OFF), WORKER
+  (AuroraGeometry puro), VERIFICADOR (doc F3), ARQUITECTO (diseno, guardado por
+  IMPLEMENTADOR). Integracion IMPLEMENTADOR: unidades R_E->km, paquete core,
+  passthrough GlobeSurfaceView, AuroraAdapter en HudStore/MainActivity, sync
+  del flag. Verificado en emulador: 12.586 px verdes con dato Ovation real
+  (72x72 -> 586 vertices). build + 359 tests JVM OK.
+- Siguiente: F4 magnetosfera (Shue + lineas de campo), F5 viento solar, F6...

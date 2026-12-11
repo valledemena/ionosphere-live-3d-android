@@ -106,6 +106,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setPointSize(raw)
     }
 
+    /** F3: enciende o apaga la capa de aurora 3D (por defecto apagada). */
+    fun setShowAurora(show: Boolean) {
+        renderer.setShowAurora(show)
+    }
+
+    /** F3: grilla cruda de aurora; `null` = sin dato (no se dibuja). */
+    fun setAurora(values: FloatArray?, w: Int = 0, h: Int = 0) {
+        renderer.setAurora(values, w, h)
+    }
+
     /** R4.5 P4b: enciende o apaga la cortina (por defecto apagada). */
     fun setShowSlice(show: Boolean) {
         renderer.setShowSlice(show)

@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.valledemena.ionosphere.core.ReplaySettings
 import com.valledemena.ionosphere.data.net.InMemoryCache
 import com.valledemena.ionosphere.data.net.OkHttpHttpClient
+import com.valledemena.ionosphere.data.source.AuroraAdapter
 import com.valledemena.ionosphere.data.source.DstAdapter
 import com.valledemena.ionosphere.data.source.SpaceWeatherAdapter
 import com.valledemena.ionosphere.data.source.ionosondes.IonosondeAdapter
@@ -135,6 +136,7 @@ class MainActivity : ComponentActivity() {
             spaceWeather = SpaceWeatherAdapter(http, cache),
             dst = DstAdapter(http, cache),
             ionosondes = IonosondeAdapter(http, cache),
+            aurora = AuroraAdapter(http, cache),
             scope = CoroutineScope(Dispatchers.IO),
         )
     }

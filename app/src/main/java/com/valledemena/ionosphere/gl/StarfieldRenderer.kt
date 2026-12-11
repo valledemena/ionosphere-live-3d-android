@@ -33,12 +33,18 @@ class StarfieldRenderer {
     private var uView = -1
     private var uProjection = -1
     private var uTime = -1
+    private var aPos = -1
+    private var aColor = -1
+    private var aSize = -1
 
     fun init() {
         program = ShaderProgram.create(VERT, FRAG)
         uView = GLES20.glGetUniformLocation(program, "uView")
         uProjection = GLES20.glGetUniformLocation(program, "uProjection")
         uTime = GLES20.glGetUniformLocation(program, "uTime")
+        aPos = GLES20.glGetAttribLocation(program, "aPos")
+        aColor = GLES20.glGetAttribLocation(program, "aColor")
+        aSize = GLES20.glGetAttribLocation(program, "aSize")
 
         val data = buildStarData(SEED, STAR_COUNT)
         count = data.size / FLOATS_PER_STAR
@@ -60,12 +66,18 @@ class StarfieldRenderer {
             GLES20.GL_STATIC_DRAW,
         )
         val stride = FLOATS_PER_STAR * 4
-        GLES20.glEnableVertexAttribArray(0)
-        GLES20.glVertexAttribPointer(0, 3, GLES20.GL_FLOAT, false, stride, 0)
-        GLES20.glEnableVertexAttribArray(1)
-        GLES20.glVertexAttribPointer(1, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
-        GLES20.glEnableVertexAttribArray(2)
-        GLES20.glVertexAttribPointer(2, 1, GLES20.GL_FLOAT, false, stride, 6 * 4)
+        if (aPos >= 0) {
+            GLES20.glEnableVertexAttribArray(aPos)
+            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, stride, 0)
+        }
+        if (aColor >= 0) {
+            GLES20.glEnableVertexAttribArray(aColor)
+            GLES20.glVertexAttribPointer(aColor, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
+        }
+        if (aSize >= 0) {
+            GLES20.glEnableVertexAttribArray(aSize)
+            GLES20.glVertexAttribPointer(aSize, 1, GLES20.GL_FLOAT, false, stride, 6 * 4)
+        }
         GLES30.glBindVertexArray(0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     }
@@ -159,9 +171,9 @@ class StarfieldRenderer {
     }
 
     private val VERT = """
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec3 aColor;
-layout(location=2) in float aSize;
+in vec3 aPos;
+in vec3 aColor;
+in float aSize;
 uniform mat4 uView, uProjection;
 uniform float uTime;
 out vec3 vColor;
@@ -178,6 +190,7 @@ void main() {
 """
 
     private val FRAG = """
+precision mediump float;
 in vec3 vColor;
 in float vAlpha;
 out vec4 fragColor;
