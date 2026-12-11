@@ -106,6 +106,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setPointSize(raw)
     }
 
+    /** F5: enciende o apaga el viento solar 3D (por defecto apagado). */
+    fun setShowSolarWind(show: Boolean) {
+        renderer.setShowSolarWind(show)
+    }
+
+    /** F5: parametros del viento solar (speed km/s, density cm^-3, Bz nT). */
+    fun setSolarWindParams(speedKms: Float, densityCm3: Float, bzNT: Float) {
+        renderer.setSolarWindParams(speedKms, densityCm3, bzNT)
+    }
+
     /** F4: enciende o apaga la magnetosfera 3D (por defecto apagada). */
     fun setShowMagnetosphere(show: Boolean) {
         renderer.setShowMagnetosphere(show)

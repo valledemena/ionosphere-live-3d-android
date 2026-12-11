@@ -122,6 +122,17 @@ class HudStore internal constructor(
 
     fun isMagnetosphere3dEnabled(): Boolean = magnetosphere3dEnabled
 
+    // F5: interruptor del viento solar 3D, apagado por defecto. Mismo patron
+    // que [magnetosphere3dEnabled]: el panel lo presenta y el propietario de
+    // la superficie lo propaga al renderer.
+    @Volatile private var solarWind3dEnabled = false
+
+    fun setSolarWind3dEnabled(show: Boolean) {
+        solarWind3dEnabled = show
+    }
+
+    fun isSolarWind3dEnabled(): Boolean = solarWind3dEnabled
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()

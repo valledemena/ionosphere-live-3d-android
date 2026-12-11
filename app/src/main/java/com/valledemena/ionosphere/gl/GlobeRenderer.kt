@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.valledemena.ionosphere.R
 import com.valledemena.ionosphere.core.PlaceholderGlobeTexture
+import com.valledemena.ionosphere.core.SolarWindGeometry
 import com.valledemena.ionosphere.core.iono.DensityVolume
 import com.valledemena.ionosphere.core.iono.SLICE_OPACITY_DEFAULT
 import com.valledemena.ionosphere.core.iono.SlicePair
@@ -193,6 +194,17 @@ class GlobeRenderer(
     @Volatile private var magnetosphereDpNPa = Float.NaN
     private var magnetosphereOpacity = 1.0f
 
+    // F5: capa de viento solar 3D, apagada por defecto. `speedKms`/`densityCm3`
+    // /`bzNT` son los parametros que [SolarWindRenderer] pasa a
+    // `SolarWindGeometry.buildArrows`. Valores no finitos => no se dibuja (no
+    // se inventa viento solar).
+    private var solarWind: SolarWindRenderer? = null
+    @Volatile private var solarWind3dEnabled = false
+    @Volatile private var solarWindSpeedKms = Float.NaN
+    @Volatile private var solarWindDensityCm3 = Float.NaN
+    @Volatile private var solarWindBzNT = Float.NaN
+    private var solarWindOpacity = 1.0f
+
     // R4.5 P4b: capa de cortina, apagada por defecto (`SliceLayer.h:41`). El
     // volumen se inyecta y hoy es null: R4.6 cablea `profileGrid` +
     // `buildDensityVolume` y con eso llega el gate visual.
@@ -280,6 +292,9 @@ class GlobeRenderer(
         // se libera antes de crear la nueva (handles de un contexto perdido).
         magnetosphere?.release()
         magnetosphere = MagnetosphereRenderer().also { it.init() }
+        // F5: capa de viento solar 3D. Mismo patron de ciclo de vida.
+        solarWind?.release()
+        solarWind = SolarWindRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
@@ -458,6 +473,11 @@ class GlobeRenderer(
         // validos no dibuja nada.
         drawMagnetosphere()
 
+        // F5: viento solar 3D despues de la magnetosfera y antes de la
+        // atmosfera (aditivo, marco solar al Sol). Apagado por defecto; sin
+        // parametros validos no dibuja nada.
+        drawSolarWind()
+
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
             // sin escribir z (mirror de web builders.ts L122-138). Restauracion completa
@@ -603,6 +623,22 @@ class GlobeRenderer(
         val layer = magnetosphere ?: return
         if (!magnetosphereBzNT.isFinite() || !magnetosphereDpNPa.isFinite()) return
         layer.draw(viewProjection, sunDir, magnetosphereBzNT, magnetosphereDpNPa, magnetosphereOpacity)
+    }
+
+    /**
+     * F5: dibuja la capa de viento solar 3D. Solo corre con la capa encendida
+     * y parametros finitos presentes; sin datos no se dibuja ni se toca GL.
+     *
+     * Se pasa `viewProjection` (no `mvp`) por el mismo motivo que la
+     * magnetosfera: la geometria llega en el marco solar y `SolarWindRenderer`
+     * la gira con su rotacion (1,0,0)->sunDir que ya apunta al Sol en el mundo.
+     */
+    private fun drawSolarWind() {
+        if (!solarWind3dEnabled) return
+        val layer = solarWind ?: return
+        if (!solarWindSpeedKms.isFinite() || !solarWindDensityCm3.isFinite() || !solarWindBzNT.isFinite()) return
+        val params = SolarWindGeometry.WindParams(solarWindSpeedKms, solarWindDensityCm3, solarWindBzNT)
+        layer.draw(viewProjection, sunDir, params, solarWindOpacity)
     }
 
     /**
@@ -1030,6 +1066,36 @@ class GlobeRenderer(
     fun disposeMagnetosphereLayer() {
         magnetosphere?.release()
         magnetosphere = null
+    }
+
+    // ---- F5 viento solar 3D ----
+
+    /**
+     * F5: enciende/apaga la capa de viento solar 3D. Por defecto apagada. Solo
+     * dibuja con parametros finitos presentes (`setSolarWindParams`).
+     */
+    fun setShowSolarWind(show: Boolean) {
+        if (solarWind3dEnabled == show) return
+        solarWind3dEnabled = show
+        requestFrame()
+    }
+
+    /**
+     * F5: alimenta el estado del viento solar. Valores no finitos => la capa
+     * no dibuja (no se inventa viento solar).
+     */
+    fun setSolarWindParams(speedKms: Float, densityCm3: Float, bzNT: Float) {
+        if (solarWindSpeedKms == speedKms && solarWindDensityCm3 == densityCm3 && solarWindBzNT == bzNT) return
+        solarWindSpeedKms = speedKms
+        solarWindDensityCm3 = densityCm3
+        solarWindBzNT = bzNT
+        requestFrame()
+    }
+
+    /** F5: libera la capa. Idempotente sin GL si ya estaba liberada. */
+    fun disposeSolarWindLayer() {
+        solarWind?.release()
+        solarWind = null
     }
 
     private fun requestFrame() {

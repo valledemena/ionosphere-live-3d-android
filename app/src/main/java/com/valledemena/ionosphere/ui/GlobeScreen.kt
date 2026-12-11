@@ -86,6 +86,10 @@ fun GlobeScreen(
     var magnetosphere3d by remember {
         mutableStateOf(hudStore?.isMagnetosphere3dEnabled() ?: false)
     }
+    // F5: toggle del viento solar 3D (estado canonico en HudStore).
+    var solarWind3d by remember {
+        mutableStateOf(hudStore?.isSolarWind3dEnabled() ?: false)
+    }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
     // R4.6.1: par A-B de la cortina elegido en el HUD y catalogo de estaciones
@@ -187,6 +191,35 @@ fun GlobeScreen(
 
     LaunchedEffect(view, magnetosphere3d) {
         view?.setShowMagnetosphere(magnetosphere3d)
+    }
+
+    LaunchedEffect(view, solarWind3d) {
+        view?.setShowSolarWind(solarWind3d)
+    }
+
+    // F5: parametros del viento solar desde SpaceWeatherData.wind (sin dato no
+    // dibuja). Se alimenta junto al ciclo de la magnetosfera.
+    LaunchedEffect(view, hudStore) {
+        val surfaceView = view ?: return@LaunchedEffect
+        while (true) {
+            val sw = when (val o = hudStore?.kp()?.outcome) {
+                is Outcome.Live -> o.value
+                is Outcome.Cached -> o.value
+                else -> null
+            }
+            val wind = sw?.wind
+            if (wind == null || !wind.speed.isFinite() || !wind.density.isFinite() ||
+                !wind.bz.isFinite() || wind.speed <= 0.0 || wind.density < 0.0) {
+                surfaceView.setSolarWindParams(Float.NaN, Float.NaN, Float.NaN)
+            } else {
+                surfaceView.setSolarWindParams(
+                    wind.speed.toFloat(),
+                    wind.density.toFloat(),
+                    wind.bz.toFloat(),
+                )
+            }
+            delay(2_000L)
+        }
     }
 
     // F4: parametros del viento solar (SpaceWeatherData.wind) para la forma Shue.
@@ -392,6 +425,12 @@ fun GlobeScreen(
                     magnetosphere3d = on
                     hudStore.setMagnetosphere3dEnabled(on)
                     view?.setShowMagnetosphere(on)
+                },
+                solarWind3dEnabled = solarWind3d,
+                onSolarWind3dToggle = { on ->
+                    solarWind3d = on
+                    hudStore.setSolarWind3dEnabled(on)
+                    view?.setShowSolarWind(on)
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
