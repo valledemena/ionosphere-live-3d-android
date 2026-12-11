@@ -102,6 +102,9 @@ class GlobeRenderer(
     }
 
     private var program = 0
+    private var stars: StarfieldRenderer? = null
+    private var moon: MoonRenderer? = null
+    private var moonTextureId = 0
     private var textureId = 0
     private var nightTextureId = 0
 
@@ -237,6 +240,15 @@ class GlobeRenderer(
 
         uploadMesh()
         uploadAtmoMesh()
+
+        // Fondo estelar (paridad con desktop): antes del globo, al far plane.
+        stars?.release()
+        stars = StarfieldRenderer().also { it.init() }
+
+        // Luna (paridad con desktop): textura LRO y orbita modelo de 60 R_E.
+        moon?.release()
+        moon = MoonRenderer().also { it.init() }
+        moonTextureId = uploadTextureFromAsset("moon-1k.jpg", srgb = true) ?: 0
         stationPoints = StationPointsRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
@@ -360,6 +372,8 @@ class GlobeRenderer(
         Matrix.multiplyMM(mvp, 0, viewProjection, 0, model, 0)
         Matrix.multiplyMM(viewModel, 0, view, 0, model, 0)
 
+        stars?.draw(view, projection, SystemClock.uptimeMillis() / 1000f)
+
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
 
@@ -378,6 +392,9 @@ class GlobeRenderer(
         GLES30.glBindVertexArray(vao)
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, mesh.indices.size, GLES20.GL_UNSIGNED_SHORT, 0)
         GLES30.glBindVertexArray(0)
+
+        // Luna despues del globo: depth test ON la oculta tras la Tierra.
+        moon?.draw(viewProjection, moonTextureId, sunDir, SystemClock.uptimeMillis() / 1000f)
 
         // R3.4: puntos despues del globo (depth test ON, depth write OFF) y
         // antes de la atmosfera, como el material transparente del web.
