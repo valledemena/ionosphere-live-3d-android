@@ -205,6 +205,25 @@ class GlobeRenderer(
     @Volatile private var solarWindBzNT = Float.NaN
     private var solarWindOpacity = 1.0f
 
+    // F6a: capa de ruta HF, apagada por defecto. Parametros del circuito en el
+    // marco geografico (lat/lon); `hfTraceValid` es false hasta que el
+    // propietario entrega un par TX/RX finito. Sin estaciones o valores no
+    // finitos => no se dibuja (no se inventa ruta HF).
+    private var hfTrace: HfTraceRenderer? = null
+    @Volatile private var hfTrace3dEnabled = false
+    @Volatile private var hfTraceValid = false
+    @Volatile private var hfTraceTxLat = Double.NaN
+    @Volatile private var hfTraceTxLon = Double.NaN
+    @Volatile private var hfTraceRxLat = Double.NaN
+    @Volatile private var hfTraceRxLon = Double.NaN
+    @Volatile private var hfTraceHVirtualKm = Double.NaN
+    @Volatile private var hfTraceFreqMHz = Float.NaN
+    @Volatile private var hfTraceFoF2MHz = Double.NaN
+    @Volatile private var hfTraceHmF2Km = Double.NaN
+    @Volatile private var hfTraceLufMHz = Double.NaN
+    @Volatile private var hfTraceApexExag = 1.0f
+    private var hfTraceOpacity = 1.0f
+
     // R4.5 P4b: capa de cortina, apagada por defecto (`SliceLayer.h:41`). El
     // volumen se inyecta y hoy es null: R4.6 cablea `profileGrid` +
     // `buildDensityVolume` y con eso llega el gate visual.
@@ -295,6 +314,9 @@ class GlobeRenderer(
         // F5: capa de viento solar 3D. Mismo patron de ciclo de vida.
         solarWind?.release()
         solarWind = SolarWindRenderer().also { it.init() }
+        // F6a: capa de ruta HF. Mismo patron de ciclo de vida.
+        hfTrace?.release()
+        hfTrace = HfTraceRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
@@ -478,6 +500,11 @@ class GlobeRenderer(
         // parametros validos no dibuja nada.
         drawSolarWind()
 
+        // F6a: ruta HF despues del viento solar y antes de la atmosfera
+        // (marco geografico, rota con el globo). Apagada por defecto; sin par
+        // TX/RX valido no dibuja nada.
+        drawHfTrace()
+
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
             // sin escribir z (mirror de web builders.ts L122-138). Restauracion completa
@@ -639,6 +666,39 @@ class GlobeRenderer(
         if (!solarWindSpeedKms.isFinite() || !solarWindDensityCm3.isFinite() || !solarWindBzNT.isFinite()) return
         val params = SolarWindGeometry.WindParams(solarWindSpeedKms, solarWindDensityCm3, solarWindBzNT)
         layer.draw(viewProjection, sunDir, params, solarWindOpacity)
+    }
+
+    /**
+     * F6a: dibuja la capa de ruta HF. Solo corre con la capa encendida, un par
+     * TX/RX valido y parametros finitos; sin datos no se dibuja ni se toca GL.
+     *
+     * La ruta es geografica (lat/lon) y debe rotar con el globo: se pasa `mvp`
+     * (no `viewProjection`), como hace la aurora. El renderer rellena
+     * hopFoF2/hopHmF2 con el valor unico (aproximacion declarada) y llama a
+     * `HfTraceGeometry.buildTrace`.
+     */
+    private fun drawHfTrace() {
+        if (!hfTrace3dEnabled) return
+        val layer = hfTrace ?: return
+        if (!hfTraceValid) return
+        if (!hfTraceTxLat.isFinite() || !hfTraceTxLon.isFinite() ||
+            !hfTraceRxLat.isFinite() || !hfTraceRxLon.isFinite()
+        ) {
+            return
+        }
+        val p = HfTraceRenderer.TraceParams(
+            txLat = hfTraceTxLat,
+            txLon = hfTraceTxLon,
+            rxLat = hfTraceRxLat,
+            rxLon = hfTraceRxLon,
+            hVirtualKm = hfTraceHVirtualKm,
+            freqMHz = hfTraceFreqMHz,
+            foF2MHz = hfTraceFoF2MHz,
+            hmF2Km = hfTraceHmF2Km,
+            lufMHz = hfTraceLufMHz,
+            apexExag = hfTraceApexExag,
+        )
+        layer.draw(mvp, p, hfTraceOpacity)
     }
 
     /**
@@ -1096,6 +1156,56 @@ class GlobeRenderer(
     fun disposeSolarWindLayer() {
         solarWind?.release()
         solarWind = null
+    }
+
+    // ---- F6a ruta HF 3D ----
+
+    /**
+     * F6a: enciende/apaga la capa de ruta HF. Por defecto apagada. Solo dibuja
+     * con par TX/RX valido presente (`setHfTraceParams`).
+     */
+    fun setShowHfTrace(show: Boolean) {
+        if (hfTrace3dEnabled == show) return
+        hfTrace3dEnabled = show
+        requestFrame()
+    }
+
+    /**
+     * F6a: alimenta el circuito HF. Si `tx`/`rx` son finitos (hay estaciones)
+     * la capa puede dibujar; parametros no finitos => no dibuja (no se inventa
+     * ruta HF). El renderer rellena hopFoF2/hopHmF2 con el valor unico.
+     */
+    fun setHfTraceParams(
+        txLat: Double, txLon: Double,
+        rxLat: Double, rxLon: Double,
+        hVirtualKm: Double,
+        freqMHz: Float,
+        foF2MHz: Double,
+        hmF2Km: Double,
+        lufMHz: Double,
+        apexExag: Float,
+    ) {
+        hfTraceTxLat = txLat
+        hfTraceTxLon = txLon
+        hfTraceRxLat = rxLat
+        hfTraceRxLon = rxLon
+        hfTraceHVirtualKm = hVirtualKm
+        hfTraceFreqMHz = freqMHz
+        hfTraceFoF2MHz = foF2MHz
+        hfTraceHmF2Km = hmF2Km
+        hfTraceLufMHz = lufMHz
+        hfTraceApexExag = apexExag
+        // Solo se marca valido cuando ambos extremos son finitos.
+        hfTraceValid = txLat.isFinite() && txLon.isFinite() &&
+            rxLat.isFinite() && rxLon.isFinite()
+        requestFrame()
+    }
+
+    /** F6a: libera la capa. Idempotente sin GL si ya estaba liberada. */
+    fun disposeHfTraceLayer() {
+        hfTrace?.release()
+        hfTrace = null
+        hfTraceValid = false
     }
 
     private fun requestFrame() {

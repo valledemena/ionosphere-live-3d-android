@@ -78,6 +78,8 @@ fun HudPanel(
     onMagnetosphere3dToggle: (Boolean) -> Unit = {},
     solarWind3dEnabled: Boolean = false,
     onSolarWind3dToggle: (Boolean) -> Unit = {},
+    hfTrace3dEnabled: Boolean = false,
+    onHfTrace3dToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -139,6 +141,10 @@ fun HudPanel(
             SolarWindSection(
                 on = solarWind3dEnabled,
                 onToggle = onSolarWind3dToggle,
+            )
+            HfTraceSection(
+                on = hfTrace3dEnabled,
+                onToggle = onHfTrace3dToggle,
             )
         }
     }
@@ -322,6 +328,29 @@ private fun SolarWindSection(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "viento",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = on, onCheckedChange = onToggle)
+    }
+}
+
+// ---- Seccion ruta HF 3D (F6a) ----
+
+/**
+ * Interruptor de la capa de ruta HF, apagado por defecto. Solo el toggle: el
+ * par TX/RX y los parametros del circuito los decide el propietario de la
+ * superficie (via GlobeScreen), no el panel.
+ */
+@Composable
+private fun HfTraceSection(
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "ruta HF",
             color = SLATE,
             fontSize = 11.sp,
             modifier = Modifier.width(52.dp),

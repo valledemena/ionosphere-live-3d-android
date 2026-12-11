@@ -133,6 +133,17 @@ class HudStore internal constructor(
 
     fun isSolarWind3dEnabled(): Boolean = solarWind3dEnabled
 
+    // F6a: interruptor de la ruta HF 3D, apagado por defecto. Mismo patron que
+    // [solarWind3dEnabled]: el panel lo presenta y el propietario de la
+    // superficie lo propaga al renderer.
+    @Volatile private var hfTrace3dEnabled = false
+
+    fun setHfTrace3dEnabled(show: Boolean) {
+        hfTrace3dEnabled = show
+    }
+
+    fun isHfTrace3dEnabled(): Boolean = hfTrace3dEnabled
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()

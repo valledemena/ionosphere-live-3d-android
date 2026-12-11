@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.valledemena.ionosphere.core.AuroraGeometry
+import com.valledemena.ionosphere.core.HfTraceGeometry
 import com.valledemena.ionosphere.core.ReplaySettings
 import com.valledemena.ionosphere.core.SolarPosition
 import com.valledemena.ionosphere.core.iono.F107_DEFAULT
@@ -89,6 +90,10 @@ fun GlobeScreen(
     // F5: toggle del viento solar 3D (estado canonico en HudStore).
     var solarWind3d by remember {
         mutableStateOf(hudStore?.isSolarWind3dEnabled() ?: false)
+    }
+    // F6a: toggle de la ruta HF 3D (estado canonico en HudStore).
+    var hfTrace3d by remember {
+        mutableStateOf(hudStore?.isHfTrace3dEnabled() ?: false)
     }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
@@ -195,6 +200,35 @@ fun GlobeScreen(
 
     LaunchedEffect(view, solarWind3d) {
         view?.setShowSolarWind(solarWind3d)
+    }
+
+    LaunchedEffect(view, hfTrace3d) {
+        view?.setShowHfTrace(hfTrace3d)
+    }
+
+    // F6a: circuito HF declarado entre la estacion seleccionada (o la primera
+    // con dato) y la estacion con dato mas lejana: ruta larga. foF2/hmF2 del par
+    // se promedian (aproximacion declarada) y la frecuencia es fija 14 MHz.
+    LaunchedEffect(view, displayData, selectedCode, hfTrace3d) {
+        val surfaceView = view ?: return@LaunchedEffect
+        val withData = displayData?.stations?.filter {
+            !it.stale && (it.foF2 ?: 0.0) > 0.0 && (it.hmF2 ?: 0.0) > 0.0
+        } ?: emptyList()
+        if (!hfTrace3d || withData.size < 2) {
+            surfaceView.setHfTraceParams(
+                Double.NaN, 0.0, Double.NaN, 0.0, 0.0, 14f, 0.0, 0.0, 0.0, 1f,
+            )
+            return@LaunchedEffect
+        }
+        val tx = withData.firstOrNull { it.code == selectedCode } ?: withData.first()
+        val rx = withData.filter { it.code != tx.code }.maxByOrNull {
+            HfTraceGeometry.greatCircleKm(tx.lat, tx.lon, it.lat, it.lon)
+        } ?: return@LaunchedEffect
+        val fo = ((tx.foF2 ?: 0.0) + (rx.foF2 ?: 0.0)) / 2.0
+        val hm = ((tx.hmF2 ?: 0.0) + (rx.hmF2 ?: 0.0)) / 2.0
+        surfaceView.setHfTraceParams(
+            tx.lat, tx.lon, rx.lat, rx.lon, hm, 14f, fo, hm, 0.0, 1f,
+        )
     }
 
     // F5: parametros del viento solar desde SpaceWeatherData.wind (sin dato no
@@ -431,6 +465,12 @@ fun GlobeScreen(
                     solarWind3d = on
                     hudStore.setSolarWind3dEnabled(on)
                     view?.setShowSolarWind(on)
+                },
+                hfTrace3dEnabled = hfTrace3d,
+                onHfTrace3dToggle = { on ->
+                    hfTrace3d = on
+                    hudStore.setHfTrace3dEnabled(on)
+                    view?.setShowHfTrace(on)
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)

@@ -106,6 +106,29 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setPointSize(raw)
     }
 
+    /** F6a: enciende o apaga la ruta HF 3D (por defecto apagada). */
+    fun setShowHfTrace(show: Boolean) {
+        renderer.setShowHfTrace(show)
+    }
+
+    /** F6a: circuito HF (TX/RX, frecuencia y modelo ionosferico del par). */
+    @Suppress("LongParameterList")
+    fun setHfTraceParams(
+        txLat: Double, txLon: Double,
+        rxLat: Double, rxLon: Double,
+        hVirtualKm: Double,
+        freqMHz: Float,
+        foF2MHz: Double,
+        hmF2Km: Double,
+        lufMHz: Double,
+        apexExag: Float,
+    ) {
+        renderer.setHfTraceParams(
+            txLat, txLon, rxLat, rxLon, hVirtualKm, freqMHz,
+            foF2MHz, hmF2Km, lufMHz, apexExag,
+        )
+    }
+
     /** F5: enciende o apaga el viento solar 3D (por defecto apagado). */
     fun setShowSolarWind(show: Boolean) {
         renderer.setShowSolarWind(show)
