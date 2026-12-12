@@ -15,6 +15,7 @@ private const val URL_TLE = "https://celestrak.org/NORAD/elements/gp.php?GROUP=v
 private const val SATELLITES_TTL_MS = 6L * 60 * 60 * 1000L // 6 h
 
 private const val CACHE_KEY = "satellites.tle"
+private const val MAX_CACHED_AGE_MS = 7L * 24 * 60 * 60 * 1000  // 7 dias
 private const val SOURCE = "CelesTrak visual TLE"
 
 /**
@@ -65,7 +66,10 @@ class TleAdapter(
         }
 
         // Sin datos frescos: degradacion honesta.
-        if (cached != null) return Outcome.Cached(cached.tles, cached.source, cached.fetchedAtMs, true)
+        // Un cache mas viejo que MAX_CACHED_AGE_MS no se sirve: TLE caducado
+        // = orbita erronea (antes se servia para siempre como stale).
+        if (cached != null && now - cached.fetchedAtMs <= MAX_CACHED_AGE_MS)
+            return Outcome.Cached(cached.tles, cached.source, cached.fetchedAtMs, true)
         val cause = resp.exceptionOrNull() ?: NullPointerException("CelesTrak body vacio o no-200")
         return Outcome.Failed(cause)
     }

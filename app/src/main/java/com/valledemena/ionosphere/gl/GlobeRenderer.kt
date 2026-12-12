@@ -1146,10 +1146,12 @@ class GlobeRenderer(
         altitudeRe: Float = 1.035f,
     ) {
         if (auroraValues === values) return
-        auroraValues = values
+        // Publicacion segura (JMM): campos planos ANTES del volatile. El hilo
+        // GL lee auroraValues primero y ve los demas escritos (revision A2).
         auroraW = w
         auroraH = h
         auroraAltitudeRe = altitudeRe
+        auroraValues = values
         requestFrame()
     }
 

@@ -34,6 +34,7 @@ import com.valledemena.ionosphere.core.tick
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.net.Outcome
 import com.valledemena.ionosphere.data.net.OkHttpHttpClient
+import com.valledemena.ionosphere.data.net.InMemoryCache
 import com.valledemena.ionosphere.data.source.VoyagerAdapter
 import com.valledemena.ionosphere.data.source.SdoImageAdapter
 import com.valledemena.ionosphere.gl.GlobeSurfaceView
@@ -122,7 +123,10 @@ fun GlobeScreen(
     var parkerPanel by remember { mutableStateOf(hudStore?.isParkerPanelEnabled() ?: false) }
     // F7c-1: panel Voyager (distancias V1/V2). OFF por defecto.
     var voyagerPanel by remember { mutableStateOf(hudStore?.isVoyagerPanelEnabled() ?: false) }
-    val voyagerAdapter = remember { VoyagerAdapter(http = OkHttpHttpClient()) }
+    // Cache real (antes cache=null: la cache del adaptador estaba muerta).
+    val voyagerAdapter = remember {
+        VoyagerAdapter(http = OkHttpHttpClient(), cache = InMemoryCache())
+    }
     // F7c-2: panel Geospace (resumen de datos existentes). OFF por defecto.
     var geoPanel by remember { mutableStateOf(hudStore?.isGeoPanelEnabled() ?: false) }
     // F7c-3: panel de imagen solar (SDO). OFF por defecto.

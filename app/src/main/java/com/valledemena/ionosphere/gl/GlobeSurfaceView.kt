@@ -333,8 +333,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         // R4.5 P4b: la capa de la cortina se libera en el hilo GL, que sigue
         // vivo en este punto; si ya no lo estuviera, `queueEvent` no hace nada.
         queueEvent {
+            // Todas las capas GL con vida propia (antes solo slice/volume:
+            // el resto fugaba al desmontar la vista).
             renderer.disposeSliceLayer()
             renderer.disposeVolumeLayer()
+            renderer.disposeAuroraLayer()
+            renderer.disposeMagnetosphereLayer()
+            renderer.disposeSolarWindLayer()
+            renderer.disposeHfTraceLayer()
+            renderer.disposeSatellitesLayer()
+            renderer.disposeWsprArcsLayer()
         }
         velocityTracker?.recycle()
         velocityTracker = null

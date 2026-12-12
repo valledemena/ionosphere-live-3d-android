@@ -32,7 +32,6 @@ class MoonRenderer {
     private var uvBuffer = 0
     private var indexBuffer = 0
     private var uMvp = -1
-    private var uModel = -1
     private var uSunDir = -1
     private var uTex = -1
     private var uHasTex = -1
@@ -45,7 +44,6 @@ class MoonRenderer {
     fun init() {
         program = ShaderProgram.create(VERT, FRAG)
         uMvp = GLES20.glGetUniformLocation(program, "uMvp")
-        uModel = GLES20.glGetUniformLocation(program, "uModel")
         uSunDir = GLES20.glGetUniformLocation(program, "uSunDir")
         uTex = GLES20.glGetUniformLocation(program, "uTex")
         uHasTex = GLES20.glGetUniformLocation(program, "uHasTex")
@@ -76,7 +74,6 @@ class MoonRenderer {
 
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
-        GLES20.glUniformMatrix4fv(uModel, 1, false, model, 0)
         GLES20.glUniform3f(uSunDir, sunDir[0], sunDir[1], sunDir[2])
         GLES20.glUniform1i(uHasTex, if (textureId != 0) 1 else 0)
         if (textureId != 0) {
@@ -159,7 +156,7 @@ class MoonRenderer {
 in vec3 aPos;
 in vec3 aNormal;
 in vec2 aUv;
-uniform mat4 uMvp, uModel;
+uniform mat4 uMvp;
 uniform vec3 uSunDir;
 out vec2 vUv;
 out float vLight;
@@ -167,7 +164,7 @@ void main() {
     vUv = aUv;
     // La rotacion de modelo no cambia la normal de una esfera centrada.
     vLight = clamp(dot(normalize(aNormal), normalize(uSunDir)), 0.0, 1.0);
-    gl_Position = uMvp * uModel * vec4(aPos, 1.0);
+    gl_Position = uMvp * vec4(aPos, 1.0);
 }
 """
 
