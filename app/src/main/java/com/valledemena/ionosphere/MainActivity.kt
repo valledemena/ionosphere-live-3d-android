@@ -53,13 +53,17 @@ class MainActivity : ComponentActivity() {
         // Grafo HUD R3.3: http + cache + 3 adapters + store. Solo foreground:
         // start en ON_START, stop en ON_STOP (contrato de datos s5).
         val hudStore = buildHudStore()
+        applySavedHudFlags(hudStore)   // F7 P2 (B5): persistencia de flags del HUD
         pointSizeState.value = readPointSize()
         replaySettingsState.value = readReplaySettings()
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_START -> hudStore.start()
-                    Lifecycle.Event.ON_STOP -> hudStore.stop()
+                    Lifecycle.Event.ON_STOP -> {
+                        saveHudFlags(hudStore)   // F7 P2 (B5): persistencia de flags
+                        hudStore.stop()
+                    }
                     else -> Unit
                 }
             },
@@ -95,6 +99,50 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Persistencia T2: solo la clave pointSize, 3..15, no finito -> 11. */
+    /**
+     * F7 P2 (B5): persiste los flags del HUD (el desktop usa settings.cfg).
+     * Sin Context en HudStore, se hace aqui: aplicar al crear y guardar en
+     * ON_STOP. Los flags son preferencias de usuario, no datos.
+     */
+    private fun applySavedHudFlags(store: HudStore) {
+        val p = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        store.setAurora3dEnabled(p.getBoolean(KEY_AURORA3D, false))
+        store.setMagnetosphere3dEnabled(p.getBoolean(KEY_MAG3D, false))
+        store.setSolarWind3dEnabled(p.getBoolean(KEY_SW3D, false))
+        store.setHfTrace3dEnabled(p.getBoolean(KEY_HF3D, false))
+        store.setSatellites3dEnabled(p.getBoolean(KEY_SAT3D, false))
+        store.setWsprArcs3dEnabled(p.getBoolean(KEY_WSPR3D, false))
+        store.setGradeEnabled(p.getBoolean(KEY_GRADE, false))
+        store.setGradeParams(
+            p.getFloat(KEY_GRADE_VIGNETTE, 0f),
+            p.getFloat(KEY_GRADE_GRAIN, 0f),
+            p.getFloat(KEY_GRADE_CA, 0f),
+        )
+        store.setParkerPanelEnabled(p.getBoolean(KEY_PARKER, false))
+        store.setVoyagerPanelEnabled(p.getBoolean(KEY_VOYAGER, false))
+        store.setGeoPanelEnabled(p.getBoolean(KEY_GEO, false))
+        store.setSolarImagePanelEnabled(p.getBoolean(KEY_SOLAR, false))
+    }
+
+    private fun saveHudFlags(store: HudStore) {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_AURORA3D, store.isAurora3dEnabled())
+            .putBoolean(KEY_MAG3D, store.isMagnetosphere3dEnabled())
+            .putBoolean(KEY_SW3D, store.isSolarWind3dEnabled())
+            .putBoolean(KEY_HF3D, store.isHfTrace3dEnabled())
+            .putBoolean(KEY_SAT3D, store.isSatellites3dEnabled())
+            .putBoolean(KEY_WSPR3D, store.isWsprArcs3dEnabled())
+            .putBoolean(KEY_GRADE, store.isGradeEnabled())
+            .putFloat(KEY_GRADE_VIGNETTE, store.gradeVignette())
+            .putFloat(KEY_GRADE_GRAIN, store.gradeGrain())
+            .putFloat(KEY_GRADE_CA, store.gradeCa())
+            .putBoolean(KEY_PARKER, store.isParkerPanelEnabled())
+            .putBoolean(KEY_VOYAGER, store.isVoyagerPanelEnabled())
+            .putBoolean(KEY_GEO, store.isGeoPanelEnabled())
+            .putBoolean(KEY_SOLAR, store.isSolarImagePanelEnabled())
+            .apply()
+    }
+
     private fun readPointSize(): Float = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getFloat(KEY_POINT_SIZE, 11f)
         .takeIf { it.isFinite() && it in 3f..15f }
@@ -150,5 +198,19 @@ class MainActivity : ComponentActivity() {
         private const val KEY_POINT_SIZE = "pointSize"
         private const val KEY_REPLAY_SPEED = "replaySpeed"
         private const val KEY_REPLAY_LOOP = "replayLoop"
+        private const val KEY_AURORA3D = "aurora3d"
+        private const val KEY_MAG3D = "magnetosphere3d"
+        private const val KEY_SW3D = "solarWind3d"
+        private const val KEY_HF3D = "hfTrace3d"
+        private const val KEY_SAT3D = "satellites3d"
+        private const val KEY_WSPR3D = "wsprArcs3d"
+        private const val KEY_GRADE = "gradeEnabled"
+        private const val KEY_GRADE_VIGNETTE = "gradeVignette"
+        private const val KEY_GRADE_GRAIN = "gradeGrain"
+        private const val KEY_GRADE_CA = "gradeCa"
+        private const val KEY_PARKER = "parkerPanel"
+        private const val KEY_VOYAGER = "voyagerPanel"
+        private const val KEY_GEO = "geoPanel"
+        private const val KEY_SOLAR = "solarImagePanel"
     }
 }
