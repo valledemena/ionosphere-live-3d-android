@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory
 import com.valledemena.ionosphere.R
 import com.valledemena.ionosphere.core.PlaceholderGlobeTexture
 import com.valledemena.ionosphere.core.SolarWindGeometry
+import com.valledemena.ionosphere.core.SatelliteGeometry
 import com.valledemena.ionosphere.core.iono.DensityVolume
 import com.valledemena.ionosphere.core.iono.SLICE_OPACITY_DEFAULT
 import com.valledemena.ionosphere.core.iono.SlicePair
@@ -224,6 +225,15 @@ class GlobeRenderer(
     @Volatile private var hfTraceApexExag = 1.0f
     private var hfTraceOpacity = 1.0f
 
+    // F6b: capa de satelites, apagada por defecto. `satelliteStates` son los
+    // estados (posiciones) que el renderer convierte con buildPoints; vacios
+    // o invalidos => no se dibuja (no se inventa un satelite).
+    private var satellites: SatellitesRenderer? = null
+    @Volatile private var satellites3dEnabled = false
+    @Volatile private var satelliteStates: List<SatelliteGeometry.SatState> = emptyList()
+    private var satellitePointSize = 4f
+    private var satelliteOpacity = 1.0f
+
     // R4.5 P4b: capa de cortina, apagada por defecto (`SliceLayer.h:41`). El
     // volumen se inyecta y hoy es null: R4.6 cablea `profileGrid` +
     // `buildDensityVolume` y con eso llega el gate visual.
@@ -317,6 +327,9 @@ class GlobeRenderer(
         // F6a: capa de ruta HF. Mismo patron de ciclo de vida.
         hfTrace?.release()
         hfTrace = HfTraceRenderer().also { it.init() }
+        // F6b: capa de satelites. Mismo patron de ciclo de vida.
+        satellites?.release()
+        satellites = SatellitesRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
@@ -504,6 +517,11 @@ class GlobeRenderer(
         // (marco geografico, rota con el globo). Apagada por defecto; sin par
         // TX/RX valido no dibuja nada.
         drawHfTrace()
+
+        // F6b: satelites despues de la ruta HF y antes de la atmosfera (marco
+        // geografico, rota con el globo). Apagados por defecto; sin estados
+        // validos no dibujan nada.
+        drawSatellites()
 
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
@@ -699,6 +717,19 @@ class GlobeRenderer(
             apexExag = hfTraceApexExag,
         )
         layer.draw(mvp, p, hfTraceOpacity)
+    }
+
+    /**
+     * F6b: dibuja la capa de satelites. Solo corre con la capa encendida y
+     * estados validos presentes; sin datos no se dibuja ni se toca GL.
+     *
+     * Los satelites son geograficos (lat/lon) y deben rotar con el globo: se
+     * pasa `mvp` (no `viewProjection`), como la ruta HF.
+     */
+    private fun drawSatellites() {
+        if (!satellites3dEnabled) return
+        val layer = satellites ?: return
+        layer.draw(mvp, satelliteStates, satellitePointSize, satelliteOpacity)
     }
 
     /**
@@ -1206,6 +1237,36 @@ class GlobeRenderer(
         hfTrace?.release()
         hfTrace = null
         hfTraceValid = false
+    }
+
+    // ---- F6b satelites 3D ----
+
+    /**
+     * F6b: enciende/apaga la capa de satelites. Por defecto apagada. Solo
+     * dibuja con estados validos presentes (`setSatelliteStates`).
+     */
+    fun setShowSatellites(show: Boolean) {
+        if (satellites3dEnabled == show) return
+        satellites3dEnabled = show
+        requestFrame()
+    }
+
+    /**
+     * F6b: alimenta los estados (posiciones) de los satelites. Una lista vacia
+     * o sin estados validos => no se dibuja (no se inventa un satelite). El
+     * renderer recomputa `buildPoints` solo si la lista cambia (key barato).
+     */
+    fun setSatelliteStates(states: List<SatelliteGeometry.SatState>) {
+        if (satelliteStates === states) return
+        satelliteStates = states
+        requestFrame()
+    }
+
+    /** F6b: libera la capa. Idempotente sin GL si ya estaba liberada. */
+    fun disposeSatellitesLayer() {
+        satellites?.release()
+        satellites = null
+        satelliteStates = emptyList()
     }
 
     private fun requestFrame() {

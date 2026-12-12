@@ -80,6 +80,8 @@ fun HudPanel(
     onSolarWind3dToggle: (Boolean) -> Unit = {},
     hfTrace3dEnabled: Boolean = false,
     onHfTrace3dToggle: (Boolean) -> Unit = {},
+    satellites3dEnabled: Boolean = false,
+    onSatellites3dToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -145,6 +147,10 @@ fun HudPanel(
             HfTraceSection(
                 on = hfTrace3dEnabled,
                 onToggle = onHfTrace3dToggle,
+            )
+            SatellitesSection(
+                on = satellites3dEnabled,
+                onToggle = onSatellites3dToggle,
             )
         }
     }
@@ -351,6 +357,29 @@ private fun HfTraceSection(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "ruta HF",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = on, onCheckedChange = onToggle)
+    }
+}
+
+// ---- Seccion satelites 3D (F6b) ----
+
+/**
+ * Interruptor de la capa de satelites, apagado por defecto. Solo el toggle: los
+ * estados (posiciones) los decide el propietario de la superficie (via
+ * GlobeScreen), no el panel.
+ */
+@Composable
+private fun SatellitesSection(
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "sats",
             color = SLATE,
             fontSize = 11.sp,
             modifier = Modifier.width(52.dp),

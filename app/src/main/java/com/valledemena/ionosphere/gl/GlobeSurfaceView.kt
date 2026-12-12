@@ -106,6 +106,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setPointSize(raw)
     }
 
+    /** F6b: enciende o apaga los satelites 3D (por defecto apagados). */
+    fun setShowSatellites(show: Boolean) {
+        renderer.setShowSatellites(show)
+    }
+
+    /** F6b: estados propagados de los satelites (ECEF, R_E). */
+    fun setSatelliteStates(states: List<com.valledemena.ionosphere.core.SatelliteGeometry.SatState>) {
+        renderer.setSatelliteStates(states)
+    }
+
     /** F6a: enciende o apaga la ruta HF 3D (por defecto apagada). */
     fun setShowHfTrace(show: Boolean) {
         renderer.setShowHfTrace(show)

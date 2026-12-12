@@ -20,6 +20,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.valledemena.ionosphere.core.AuroraGeometry
 import com.valledemena.ionosphere.core.HfTraceGeometry
+import com.valledemena.ionosphere.core.SatelliteGeometry
 import com.valledemena.ionosphere.core.ReplaySettings
 import com.valledemena.ionosphere.core.SolarPosition
 import com.valledemena.ionosphere.core.iono.F107_DEFAULT
@@ -94,6 +95,10 @@ fun GlobeScreen(
     // F6a: toggle de la ruta HF 3D (estado canonico en HudStore).
     var hfTrace3d by remember {
         mutableStateOf(hudStore?.isHfTrace3dEnabled() ?: false)
+    }
+    // F6b: toggle de satelites 3D (estado canonico en HudStore).
+    var satellites3d by remember {
+        mutableStateOf(hudStore?.isSatellites3dEnabled() ?: false)
     }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
@@ -204,6 +209,31 @@ fun GlobeScreen(
 
     LaunchedEffect(view, hfTrace3d) {
         view?.setShowHfTrace(hfTrace3d)
+    }
+
+    LaunchedEffect(view, satellites3d) {
+        view?.setShowSatellites(satellites3d)
+    }
+
+    // F6b: propaga los TLE al instante actual (Kepler 2 cuerpos declarado).
+    LaunchedEffect(view, hudStore, satellites3d) {
+        val surfaceView = view ?: return@LaunchedEffect
+        while (true) {
+            val tles = when (val o = hudStore?.tle()?.outcome) {
+                is Outcome.Live -> o.value
+                is Outcome.Cached -> o.value
+                else -> null
+            }
+            if (!satellites3d) {
+                surfaceView.setSatelliteStates(emptyList())
+            } else if (!tles.isNullOrEmpty()) {
+                val nowMs = System.currentTimeMillis()
+                surfaceView.setSatelliteStates(
+                    tles.map { SatelliteGeometry.propagate(it, nowMs) }.filter { it.valid },
+                )
+            }
+            delay(10_000L)
+        }
     }
 
     // F6a: circuito HF declarado entre la estacion seleccionada (o la primera
@@ -471,6 +501,12 @@ fun GlobeScreen(
                     hfTrace3d = on
                     hudStore.setHfTrace3dEnabled(on)
                     view?.setShowHfTrace(on)
+                },
+                satellites3dEnabled = satellites3d,
+                onSatellites3dToggle = { on ->
+                    satellites3d = on
+                    hudStore.setSatellites3dEnabled(on)
+                    view?.setShowSatellites(on)
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
