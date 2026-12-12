@@ -205,6 +205,33 @@ class HudStore internal constructor(
 
     fun isParkerPanelEnabled(): Boolean = parkerPanelEnabled
 
+    // F7c-1: panel de Voyager (distancias V1/V2), apagado por defecto.
+    @Volatile private var voyagerPanelEnabled = false
+
+    fun setVoyagerPanelEnabled(enabled: Boolean) {
+        voyagerPanelEnabled = enabled
+    }
+
+    fun isVoyagerPanelEnabled(): Boolean = voyagerPanelEnabled
+
+    // F7c-2: panel Geospace (resumen de datos existentes), apagado por defecto.
+    @Volatile private var geoPanelEnabled = false
+
+    fun setGeoPanelEnabled(enabled: Boolean) {
+        geoPanelEnabled = enabled
+    }
+
+    fun isGeoPanelEnabled(): Boolean = geoPanelEnabled
+
+    // F7c-3: panel de imagen solar (SDO), apagado por defecto.
+    @Volatile private var solarImagePanelEnabled = false
+
+    fun setSolarImagePanelEnabled(enabled: Boolean) {
+        solarImagePanelEnabled = enabled
+    }
+
+    fun isSolarImagePanelEnabled(): Boolean = solarImagePanelEnabled
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()

@@ -94,6 +94,12 @@ fun HudPanel(
     onGradeCa: (Float) -> Unit = {},
     parkerPanelEnabled: Boolean = false,
     onParkerPanelToggle: (Boolean) -> Unit = {},
+    voyagerPanelEnabled: Boolean = false,
+    onVoyagerPanelToggle: (Boolean) -> Unit = {},
+    geoPanelEnabled: Boolean = false,
+    onGeoPanelToggle: (Boolean) -> Unit = {},
+    solarImagePanelEnabled: Boolean = false,
+    onSolarImagePanelToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -182,6 +188,9 @@ fun HudPanel(
                 enabled = parkerPanelEnabled,
                 onToggle = onParkerPanelToggle,
             )
+            PanelToggleSection("voyager", voyagerPanelEnabled, onVoyagerPanelToggle)
+            PanelToggleSection("geospace", geoPanelEnabled, onGeoPanelToggle)
+            PanelToggleSection("solar img", solarImagePanelEnabled, onSolarImagePanelToggle)
         }
     }
 }
@@ -505,6 +514,27 @@ private fun ParkerSection(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "parker",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = enabled, onCheckedChange = onToggle)
+    }
+}
+
+/**
+ * Interruptor generico de un panel de diagnostico (F7c): Voyager, Geospace o
+ * Solar imagery. Apagado por defecto.
+ */
+@Composable
+private fun PanelToggleSection(
+    label: String,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
             color = SLATE,
             fontSize = 11.sp,
             modifier = Modifier.width(52.dp),

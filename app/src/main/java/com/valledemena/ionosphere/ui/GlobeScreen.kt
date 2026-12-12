@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,9 @@ import com.valledemena.ionosphere.core.sampledAt
 import com.valledemena.ionosphere.core.tick
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.net.Outcome
+import com.valledemena.ionosphere.data.net.OkHttpHttpClient
+import com.valledemena.ionosphere.data.source.VoyagerAdapter
+import com.valledemena.ionosphere.data.source.SdoImageAdapter
 import com.valledemena.ionosphere.gl.GlobeSurfaceView
 import com.valledemena.ionosphere.render.SLICE_VISIBLE_DEFAULT
 import com.valledemena.ionosphere.render.SliceEndpoints
@@ -40,7 +44,10 @@ import com.valledemena.ionosphere.ui.hud.HudEntry
 import com.valledemena.ionosphere.ui.hud.HudPanel
 import com.valledemena.ionosphere.ui.hud.HudStore
 import com.valledemena.ionosphere.ui.hud.ParkerPanel
+import com.valledemena.ionosphere.ui.hud.GeospacePanel
+import com.valledemena.ionosphere.ui.hud.SolarImagePanel
 import com.valledemena.ionosphere.ui.hud.StationPopup
+import com.valledemena.ionosphere.ui.hud.VoyagerPanel
 import com.valledemena.ionosphere.ui.hud.StationPopupModel
 import com.valledemena.ionosphere.ui.hud.TimeBar
 import com.valledemena.ionosphere.render.VolumeMode
@@ -113,6 +120,17 @@ fun GlobeScreen(
     var gradeCa by remember { mutableStateOf(hudStore?.gradeCa() ?: 0f) }
     // F7b: panel 2D de la espiral de Parker (ventana de diagnostico). OFF.
     var parkerPanel by remember { mutableStateOf(hudStore?.isParkerPanelEnabled() ?: false) }
+    // F7c-1: panel Voyager (distancias V1/V2). OFF por defecto.
+    var voyagerPanel by remember { mutableStateOf(hudStore?.isVoyagerPanelEnabled() ?: false) }
+    val voyagerAdapter = remember { VoyagerAdapter(http = OkHttpHttpClient()) }
+    // F7c-2: panel Geospace (resumen de datos existentes). OFF por defecto.
+    var geoPanel by remember { mutableStateOf(hudStore?.isGeoPanelEnabled() ?: false) }
+    // F7c-3: panel de imagen solar (SDO). OFF por defecto.
+    var solarImagePanel by remember { mutableStateOf(hudStore?.isSolarImagePanelEnabled() ?: false) }
+    val solarImageAdapter = remember {
+        val ctx = LocalContext.current
+        SdoImageAdapter(cacheDir = java.io.File(ctx.cacheDir, "sdo"))
+    }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
     // R4.6.1: par A-B de la cortina elegido en el HUD y catalogo de estaciones
@@ -584,6 +602,21 @@ fun GlobeScreen(
                     parkerPanel = on
                     hudStore.setParkerPanelEnabled(on)
                 },
+                voyagerPanelEnabled = voyagerPanel,
+                onVoyagerPanelToggle = { on ->
+                    voyagerPanel = on
+                    hudStore.setVoyagerPanelEnabled(on)
+                },
+                geoPanelEnabled = geoPanel,
+                onGeoPanelToggle = { on ->
+                    geoPanel = on
+                    hudStore.setGeoPanelEnabled(on)
+                },
+                solarImagePanelEnabled = solarImagePanel,
+                onSolarImagePanelToggle = { on ->
+                    solarImagePanel = on
+                    hudStore.setSolarImagePanelEnabled(on)
+                },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp),
@@ -621,6 +654,36 @@ fun GlobeScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = 10.dp, top = 10.dp),
+            )
+        }
+
+        // F7c-1: panel Voyager (distancias V1/V2 en AU). OFF por defecto.
+        if (voyagerPanel) {
+            VoyagerPanel(
+                adapter = voyagerAdapter,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 10.dp),
+            )
+        }
+
+        // F7c-2: panel Geospace (resumen). OFF por defecto.
+        if (geoPanel && hudStore != null) {
+            GeospacePanel(
+                store = hudStore,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 10.dp),
+            )
+        }
+
+        // F7c-3: panel de imagen solar SDO. OFF por defecto.
+        if (solarImagePanel) {
+            SolarImagePanel(
+                adapter = solarImageAdapter,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 10.dp),
             )
         }
 
