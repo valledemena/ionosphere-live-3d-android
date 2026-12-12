@@ -210,6 +210,10 @@ class PostProcessChain(
      * (0..1); cuando [godRays] es false el pase se omite (CPU gate).
      */
     fun render(sceneTex: Int, sunU: Float, sunV: Float, godRays: Boolean) {
+        // El KDoc promete restaurar: se guarda y se devuelve el estado de
+        // depth/blend que este pase modifica (revision F7 P1-1).
+        val depthWas = GLES20.glIsEnabled(GLES20.GL_DEPTH_TEST)
+        val blendWas = GLES20.glIsEnabled(GLES20.GL_BLEND)
         if (!ready) return
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_BLEND)
@@ -306,6 +310,8 @@ class PostProcessChain(
             GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
         }
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        if (depthWas) GLES20.glEnable(GLES20.GL_DEPTH_TEST) else GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        if (blendWas) GLES20.glEnable(GLES20.GL_BLEND) else GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     fun release() {
