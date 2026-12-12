@@ -202,12 +202,6 @@ internal class SliceLayerRenderer {
         hasData = false
     }
 
-    private fun FloatArray.toFloatBuffer(): FloatBuffer =
-        ByteBuffer.allocateDirect(size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .put(this)
-            .also { it.position(0) }
 
     private fun IntArray.toIntBuffer(): IntBuffer =
         ByteBuffer.allocateDirect(size * 4)

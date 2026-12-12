@@ -363,9 +363,3 @@ class PostProcessChain(
     }
 }
 
-private fun FloatArray.toFloatBuffer(): java.nio.FloatBuffer =
-    java.nio.ByteBuffer.allocateDirect(size * 4)
-        .order(java.nio.ByteOrder.nativeOrder())
-        .asFloatBuffer()
-        .put(this)
-        .also { it.position(0) }

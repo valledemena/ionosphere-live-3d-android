@@ -163,12 +163,6 @@ internal class AuroraRenderer {
         GLES30.glBindVertexArray(0)
     }
 
-    private fun FloatArray.toFloatBuffer(): FloatBuffer =
-        ByteBuffer.allocateDirect(size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .put(this)
-            .also { it.position(0) }
 
     private companion object {
         private const val TAG = "AuroraRenderer"

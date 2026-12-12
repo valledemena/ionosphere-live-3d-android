@@ -280,12 +280,6 @@ internal class VolumeLayerRenderer {
         hasData = false
     }
 
-    private fun FloatArray.toFloatBuffer(): FloatBuffer =
-        ByteBuffer.allocateDirect(size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-            .put(this)
-            .also { it.position(0) }
 
     private fun ByteArray.toDirectBuffer(): ByteBuffer =
         ByteBuffer.allocateDirect(size)
@@ -293,12 +287,6 @@ internal class VolumeLayerRenderer {
             .put(this)
             .also { it.position(0) }
 
-    private fun ShortArray.toShortBuffer(): java.nio.ShortBuffer =
-        ByteBuffer.allocateDirect(size * 2)
-            .order(ByteOrder.nativeOrder())
-            .asShortBuffer()
-            .put(this)
-            .also { it.position(0) }
 
     private companion object {
         private const val TAG = "VolumeLayerRenderer"
