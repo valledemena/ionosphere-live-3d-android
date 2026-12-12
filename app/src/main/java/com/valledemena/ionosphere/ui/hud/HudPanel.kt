@@ -326,7 +326,9 @@ private fun AuroraSection(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "aurora",
+            // Honestidad de alcance: F3 dibuja el ovalo (GL_LINES), no las
+            // cortinas 3D del desktop.
+            text = "aurora oval",
             color = SLATE,
             fontSize = 11.sp,
             modifier = Modifier.width(52.dp),
