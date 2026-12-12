@@ -38,7 +38,8 @@ class StarfieldRenderer {
     private var aSize = -1
 
     fun init() {
-        program = ShaderProgram.create(VERT, FRAG)
+        program = ShaderProgram.createOrZero(VERT, FRAG)
+        if (program == 0) return   // sin shader la capa queda desactivada
         uView = GLES20.glGetUniformLocation(program, "uView")
         uProjection = GLES20.glGetUniformLocation(program, "uProjection")
         uTime = GLES20.glGetUniformLocation(program, "uTime")

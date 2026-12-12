@@ -42,7 +42,8 @@ class MoonRenderer {
     private val mvp = FloatArray(16)
 
     fun init() {
-        program = ShaderProgram.create(VERT, FRAG)
+        program = ShaderProgram.createOrZero(VERT, FRAG)
+        if (program == 0) return   // sin shader la capa queda desactivada
         uMvp = GLES20.glGetUniformLocation(program, "uMvp")
         uSunDir = GLES20.glGetUniformLocation(program, "uSunDir")
         uTex = GLES20.glGetUniformLocation(program, "uTex")

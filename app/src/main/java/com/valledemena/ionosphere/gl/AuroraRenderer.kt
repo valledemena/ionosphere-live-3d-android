@@ -38,7 +38,8 @@ internal class AuroraRenderer {
     private var uOpacity = -1
 
     fun init() {
-        program = ShaderProgram.create(VERT, FRAG)
+        program = ShaderProgram.createOrZero(VERT, FRAG)
+        if (program == 0) return   // sin shader la capa queda desactivada
         if (program == 0) {
             Log.e(TAG, "fallo al compilar el programa de aurora")
             return

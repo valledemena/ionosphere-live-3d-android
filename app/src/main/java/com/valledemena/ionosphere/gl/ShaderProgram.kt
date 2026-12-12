@@ -17,6 +17,19 @@ internal object ShaderProgram {
     private const val TAG = "GlobeShader"
     private val HEADERS = listOf("#version 310 es\n", "#version 300 es\n")
 
+    /**
+     * Igual que [create] pero devuelve 0 (y lo registra) si el shader no
+     * compila: las capas OPCIONALES se desactivan en vez de tumbar la app
+     * (revision P2-4). El programa 0 lo ignoran los draw con su guard.
+     */
+    fun createOrZero(vertexBody: String, fragmentBody: String): Int =
+        try {
+            create(vertexBody, fragmentBody)
+        } catch (t: Throwable) {
+            Log.e(TAG, "shader no compila: capa desactivada", t)
+            0
+        }
+
     fun create(vertexBody: String, fragmentBody: String): Int {
         var lastError = ""
         for (header in HEADERS) {

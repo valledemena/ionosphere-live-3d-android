@@ -43,7 +43,8 @@ internal class SatellitesRenderer {
     private var built: FloatArray = FloatArray(0)
 
     fun init() {
-        program = ShaderProgram.create(VERT, FRAG)
+        program = ShaderProgram.createOrZero(VERT, FRAG)
+        if (program == 0) return   // sin shader la capa queda desactivada
         if (program == 0) {
             Log.e(TAG, "fallo al compilar el programa de satelites")
             return

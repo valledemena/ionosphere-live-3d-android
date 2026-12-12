@@ -48,7 +48,8 @@ internal class SolarWindRenderer {
     private var lastSunRot: FloatArray? = null
 
     fun init() {
-        program = ShaderProgram.create(VERT, FRAG)
+        program = ShaderProgram.createOrZero(VERT, FRAG)
+        if (program == 0) return   // sin shader la capa queda desactivada
         if (program == 0) {
             Log.e(TAG, "fallo al compilar el programa de viento solar")
             return
