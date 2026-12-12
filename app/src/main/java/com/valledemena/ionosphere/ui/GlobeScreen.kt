@@ -127,9 +127,9 @@ fun GlobeScreen(
     var geoPanel by remember { mutableStateOf(hudStore?.isGeoPanelEnabled() ?: false) }
     // F7c-3: panel de imagen solar (SDO). OFF por defecto.
     var solarImagePanel by remember { mutableStateOf(hudStore?.isSolarImagePanelEnabled() ?: false) }
-    val solarImageAdapter = remember {
-        val ctx = LocalContext.current
-        SdoImageAdapter(cacheDir = java.io.File(ctx.cacheDir, "sdo"))
+    val solarCtx = LocalContext.current
+    val solarImageAdapter = remember(solarCtx) {
+        SdoImageAdapter(cacheDir = java.io.File(solarCtx.cacheDir, "sdo"))
     }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
