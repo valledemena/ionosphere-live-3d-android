@@ -39,6 +39,7 @@ import com.valledemena.ionosphere.render.SliceStatus
 import com.valledemena.ionosphere.ui.hud.HudEntry
 import com.valledemena.ionosphere.ui.hud.HudPanel
 import com.valledemena.ionosphere.ui.hud.HudStore
+import com.valledemena.ionosphere.ui.hud.ParkerPanel
 import com.valledemena.ionosphere.ui.hud.StationPopup
 import com.valledemena.ionosphere.ui.hud.StationPopupModel
 import com.valledemena.ionosphere.ui.hud.TimeBar
@@ -110,6 +111,8 @@ fun GlobeScreen(
     var gradeVignette by remember { mutableStateOf(hudStore?.gradeVignette() ?: 0f) }
     var gradeGrain by remember { mutableStateOf(hudStore?.gradeGrain() ?: 0f) }
     var gradeCa by remember { mutableStateOf(hudStore?.gradeCa() ?: 0f) }
+    // F7b: panel 2D de la espiral de Parker (ventana de diagnostico). OFF.
+    var parkerPanel by remember { mutableStateOf(hudStore?.isParkerPanelEnabled() ?: false) }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
     // R4.6.1: par A-B de la cortina elegido en el HUD y catalogo de estaciones
@@ -576,6 +579,11 @@ fun GlobeScreen(
                     gradeCa = v
                     hudStore.setGradeParams(gradeVignette, gradeGrain, v)
                 },
+                parkerPanelEnabled = parkerPanel,
+                onParkerPanelToggle = { on ->
+                    parkerPanel = on
+                    hudStore.setParkerPanelEnabled(on)
+                },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp),
@@ -603,6 +611,16 @@ fun GlobeScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(start = 16.dp, end = 16.dp, bottom = 132.dp),
+            )
+        }
+
+        // F7b: panel 2D de la espiral de Parker (ventana de diagnostico, OFF).
+        if (parkerPanel && hudStore != null) {
+            ParkerPanel(
+                store = hudStore,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 10.dp, top = 10.dp),
             )
         }
 

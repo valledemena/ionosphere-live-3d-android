@@ -92,6 +92,8 @@ fun HudPanel(
     onGradeGrain: (Float) -> Unit = {},
     gradeCa: Float = 0f,
     onGradeCa: (Float) -> Unit = {},
+    parkerPanelEnabled: Boolean = false,
+    onParkerPanelToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -175,6 +177,10 @@ fun HudPanel(
                 onVignette = onGradeVignette,
                 onGrain = onGradeGrain,
                 onCa = onGradeCa,
+            )
+            ParkerSection(
+                enabled = parkerPanelEnabled,
+                onToggle = onParkerPanelToggle,
             )
         }
     }
@@ -482,6 +488,28 @@ private fun GradeSlider(label: String, value: Float, onChange: (Float) -> Unit) 
             valueRange = 0f..1f,
             modifier = Modifier.width(140.dp),
         )
+    }
+}
+
+// ---- Seccion panel Parker (F7b) ----
+
+/**
+ * Interruptor del panel 2D de la espiral de Parker (ventana de diagnostico,
+ * esquematica, estetica; no una capa 3D). Apagado por defecto.
+ */
+@Composable
+private fun ParkerSection(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "parker",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = enabled, onCheckedChange = onToggle)
     }
 }
 

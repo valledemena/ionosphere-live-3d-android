@@ -195,6 +195,16 @@ class HudStore internal constructor(
     fun gradeGrain(): Float = gradeGrain
     fun gradeCa(): Float = gradeCa
 
+    // F7b: panel 2D de la espiral de Parker, apagado por defecto. Es una
+    // ventana de diagnostico (esquematica, estetica), no una capa 3D.
+    @Volatile private var parkerPanelEnabled = false
+
+    fun setParkerPanelEnabled(enabled: Boolean) {
+        parkerPanelEnabled = enabled
+    }
+
+    fun isParkerPanelEnabled(): Boolean = parkerPanelEnabled
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()
