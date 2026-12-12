@@ -84,6 +84,15 @@ class StarfieldRenderer {
 
     fun draw(view: FloatArray, projection: FloatArray, timeSec: Float) {
         if (program == 0 || vao == 0 || count == 0) return
+        // Captura/restauracion completa (revision P2-1: antes reseteaba a ciegas).
+        val depthWas = GLES20.glIsEnabled(GLES20.GL_DEPTH_TEST)
+        val blendWas = GLES20.glIsEnabled(GLES20.GL_BLEND)
+        val blendSrc = IntArray(1); GLES20.glGetIntegerv(GLES20.GL_BLEND_SRC_RGB, blendSrc, 0)
+        val blendDst = IntArray(1); GLES20.glGetIntegerv(GLES20.GL_BLEND_DST_RGB, blendDst, 0)
+        val depthMask = BooleanArray(1); GLES20.glGetBooleanv(GLES20.GL_DEPTH_WRITEMASK, depthMask, 0)
+        val prevProgram = IntArray(1); GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, prevProgram, 0)
+        val prevVao = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_VERTEX_ARRAY_BINDING, prevVao, 0)
+        val prevAb = IntArray(1); GLES20.glGetIntegerv(GLES20.GL_ARRAY_BUFFER_BINDING, prevAb, 0)
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uView, 1, false, view, 0)
         GLES20.glUniformMatrix4fv(uProjection, 1, false, projection, 0)
@@ -95,9 +104,13 @@ class StarfieldRenderer {
         GLES30.glBindVertexArray(vao)
         GLES20.glDrawArrays(GLES20.GL_POINTS, 0, count)
         GLES30.glBindVertexArray(0)
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glDepthMask(true)
-        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, prevAb[0])
+        GLES30.glBindVertexArray(prevVao[0])
+        GLES20.glUseProgram(prevProgram[0])
+        GLES20.glBlendFunc(blendSrc[0], blendDst[0])
+        GLES20.glDepthMask(depthMask[0])
+        if (blendWas) GLES20.glEnable(GLES20.GL_BLEND) else GLES20.glDisable(GLES20.GL_BLEND)
+        if (depthWas) GLES20.glEnable(GLES20.GL_DEPTH_TEST) else GLES20.glDisable(GLES20.GL_DEPTH_TEST)
     }
 
     fun release() {

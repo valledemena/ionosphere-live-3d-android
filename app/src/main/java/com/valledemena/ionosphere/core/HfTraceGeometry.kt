@@ -79,9 +79,11 @@ object HfTraceGeometry {
         val p2 = lat2 * DEG
         val dp = p2 - p1
         val dl = (lon2 - lon1) * DEG
-        val a = sin(dp / 2.0) * sin(dp / 2.0) +
-            cos(p1) * cos(p2) * sin(dl / 2.0) * sin(dl / 2.0)
-        return 2.0 * EARTH_RADIUS_KM * asin(min(1.0, sqrt(a)))
+        // a puede salir <0 o >1 por redondeo (o lat fuera de rango): se acota
+        // antes de sqrt/asin para no devolver NaN (revision de geometrias P2-7).
+        val a = (sin(dp / 2.0) * sin(dp / 2.0) +
+            cos(p1) * cos(p2) * sin(dl / 2.0) * sin(dl / 2.0)).coerceIn(0.0, 1.0)
+        return 2.0 * EARTH_RADIUS_KM * asin(sqrt(a))
     }
 
     /**
