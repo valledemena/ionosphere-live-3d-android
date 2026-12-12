@@ -172,6 +172,29 @@ class HudStore internal constructor(
 
     fun isWsprArcs3dEnabled(): Boolean = wsprArcs3dEnabled
 
+    // F7: estado del grade (vigneta/grano/CA). Estetico, no fisico. El toggle
+    // apagado por defecto; los 3 valores 0..1 con signo neutro en 0.
+    @Volatile private var gradeEnabled = false
+    @Volatile private var gradeVignette = 0f
+    @Volatile private var gradeGrain = 0f
+    @Volatile private var gradeCa = 0f
+
+    fun setGradeEnabled(enabled: Boolean) {
+        gradeEnabled = enabled
+    }
+
+    fun isGradeEnabled(): Boolean = gradeEnabled
+
+    fun setGradeParams(vignette: Float, grain: Float, ca: Float) {
+        gradeVignette = vignette.coerceIn(0f, 1f)
+        gradeGrain = grain.coerceIn(0f, 1f)
+        gradeCa = ca.coerceIn(0f, 1f)
+    }
+
+    fun gradeVignette(): Float = gradeVignette
+    fun gradeGrain(): Float = gradeGrain
+    fun gradeCa(): Float = gradeCa
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()

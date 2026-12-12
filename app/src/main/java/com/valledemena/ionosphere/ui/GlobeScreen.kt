@@ -105,6 +105,11 @@ fun GlobeScreen(
     var wsprArcs3d by remember {
         mutableStateOf(hudStore?.isWsprArcs3dEnabled() ?: false)
     }
+    // F7: grade de salida (vigneta/grano/CA), estetico. Estado canonico en HudStore.
+    var gradeEnabled by remember { mutableStateOf(hudStore?.isGradeEnabled() ?: false) }
+    var gradeVignette by remember { mutableStateOf(hudStore?.gradeVignette() ?: 0f) }
+    var gradeGrain by remember { mutableStateOf(hudStore?.gradeGrain() ?: 0f) }
+    var gradeCa by remember { mutableStateOf(hudStore?.gradeCa() ?: 0f) }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
     // R4.6.1: par A-B de la cortina elegido en el HUD y catalogo de estaciones
@@ -222,6 +227,16 @@ fun GlobeScreen(
 
     LaunchedEffect(view, wsprArcs3d) {
         view?.setShowWsprArcs(wsprArcs3d)
+    }
+
+    LaunchedEffect(view, gradeEnabled, gradeVignette, gradeGrain, gradeCa) {
+        val surfaceView = view ?: return@LaunchedEffect
+        surfaceView.setGradeEnabled(gradeEnabled)
+        surfaceView.setGrade(gradeVignette, gradeGrain, gradeCa)
+        while (gradeEnabled) {
+            surfaceView.setGradeTime(System.currentTimeMillis() / 1000f)
+            delay(66L)   // ~15 fps para el grano animado
+        }
     }
 
     // F6c: alimenta los arcos con los spots WSPR (edad decidida en el adaptador).
@@ -540,6 +555,26 @@ fun GlobeScreen(
                     wsprArcs3d = on
                     hudStore.setWsprArcs3dEnabled(on)
                     view?.setShowWsprArcs(on)
+                },
+                gradeEnabled = gradeEnabled,
+                onGradeEnabledToggle = { on ->
+                    gradeEnabled = on
+                    hudStore.setGradeEnabled(on)
+                },
+                gradeVignette = gradeVignette,
+                onGradeVignette = { v ->
+                    gradeVignette = v
+                    hudStore.setGradeParams(v, gradeGrain, gradeCa)
+                },
+                gradeGrain = gradeGrain,
+                onGradeGrain = { v ->
+                    gradeGrain = v
+                    hudStore.setGradeParams(gradeVignette, v, gradeCa)
+                },
+                gradeCa = gradeCa,
+                onGradeCa = { v ->
+                    gradeCa = v
+                    hudStore.setGradeParams(gradeVignette, gradeGrain, v)
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)

@@ -84,6 +84,14 @@ fun HudPanel(
     onSatellites3dToggle: (Boolean) -> Unit = {},
     wsprArcs3dEnabled: Boolean = false,
     onWsprArcs3dToggle: (Boolean) -> Unit = {},
+    gradeEnabled: Boolean = false,
+    onGradeEnabledToggle: (Boolean) -> Unit = {},
+    gradeVignette: Float = 0f,
+    onGradeVignette: (Float) -> Unit = {},
+    gradeGrain: Float = 0f,
+    onGradeGrain: (Float) -> Unit = {},
+    gradeCa: Float = 0f,
+    onGradeCa: (Float) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -157,6 +165,16 @@ fun HudPanel(
             WsprArcsSection(
                 on = wsprArcs3dEnabled,
                 onToggle = onWsprArcs3dToggle,
+            )
+            GradeSection(
+                enabled = gradeEnabled,
+                onEnabledToggle = onGradeEnabledToggle,
+                vignette = gradeVignette,
+                grain = gradeGrain,
+                ca = gradeCa,
+                onVignette = onGradeVignette,
+                onGrain = onGradeGrain,
+                onCa = onGradeCa,
             )
         }
     }
@@ -414,6 +432,56 @@ private fun WsprArcsSection(
             modifier = Modifier.width(52.dp),
         )
         Switch(checked = on, onCheckedChange = onToggle)
+    }
+}
+
+// ---- Seccion grade (F7): vigneta/grano/CA ----
+
+/**
+ * Interruptor del pase de grade (estetico, NO fisico) + 3 sliders 0..1
+ * (vigneta, grano, aberracion cromatica). Todos en 0 => salida identica.
+ */
+@Composable
+private fun GradeSection(
+    enabled: Boolean,
+    onEnabledToggle: (Boolean) -> Unit,
+    vignette: Float,
+    grain: Float,
+    ca: Float,
+    onVignette: (Float) -> Unit,
+    onGrain: (Float) -> Unit,
+    onCa: (Float) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "grade",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = enabled, onCheckedChange = onEnabledToggle)
+    }
+    Text(text = "estetico (no fisico)", color = SLATE_DIM, fontSize = 10.sp)
+    GradeSlider("vign", vignette, onVignette)
+    GradeSlider("grano", grain, onGrain)
+    GradeSlider("ca", ca, onCa)
+}
+
+@Composable
+private fun GradeSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Slider(
+            value = value.coerceIn(0f, 1f),
+            onValueChange = onChange,
+            valueRange = 0f..1f,
+            modifier = Modifier.width(140.dp),
+        )
     }
 }
 

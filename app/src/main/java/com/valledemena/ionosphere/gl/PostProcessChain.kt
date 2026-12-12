@@ -11,7 +11,12 @@ import com.valledemena.ionosphere.render.ToneMapPass
  *
  * Secuencia por frame:
  *   scene HDR -> bloom (umbral + horizontal + vertical) -> ACES tone map
- *   -> god-rays post-ACES -> default framebuffer.
+ *   -> grade (vigneta/grano/CA, solo si gradeEnabled) -> god-rays post-ACES
+ *   -> default framebuffer.
+ *
+ * El grade (F7) corre DESPUES del tone map, sobre el LDR ya sRGB, porque es un
+ * look de salida (estetico, no fisico) que debe afectar a los pixeles que se
+ * muestran; si ninguna vigneta/grano/CA esta activa la salida es identica.
  *
  * Todo el estado GL que toca se restaura en [render]; el host recupera
  * depth test y viewport on-screen.
@@ -29,6 +34,7 @@ class PostProcessChain(
     private var verticalProgram = 0
     private var toneProgram = 0
     private var godRaysProgram = 0
+    private var gradeProgram = 0
 
     private var bloomFboA = 0
     private var bloomTexA = 0
@@ -36,6 +42,8 @@ class PostProcessChain(
     private var bloomTexB = 0
     private var ldrFbo = 0
     private var ldrTex = 0
+    private var gradeFbo = 0
+    private var gradeTex = 0
 
     private val bloomWidth = maxOf(1, width / 2)
     private val bloomHeight = maxOf(1, height / 2)
@@ -53,10 +61,46 @@ class PostProcessChain(
     private var uRaysMaxRadius = -1
     private var uRaysGain = -1
 
+    // ---- Pase de grade (F7): vigneta/grano/CA sobre el LDR tone-mapped ----
+    private var uGradeScene = -1
+    private var uGradeVignette = -1
+    private var uGradeGrain = -1
+    private var uGradeCa = -1
+    private var uGradeTime = -1
+
     private var ready = false
+
+    /** Interruptor del pase de grade (estetico, no fisico). OFF por defecto. */
+    private var gradeEnabled = false
+    private var gradeVignette = 0f
+    private var gradeGrain = 0f
+    private var gradeCa = 0f
+    private var gradeTimeSec = 0f
 
     /** Ganancia del bloom en el tone map; 0 lo apaga para la medicion W11. */
     var bloomStrength: Float = BloomPass.STRENGTH
+
+    /**
+     * Enciende/apaga el pase de grade (estetico, no fisico). OFF por defecto.
+     */
+    fun setGradeEnabled(enabled: Boolean) {
+        gradeEnabled = enabled
+    }
+
+    /**
+     * Parametros del grade: vigneta, grano y aberracion cromatica, clamp 0..1.
+     * Con 0 todos, la salida es identica (neutro).
+     */
+    fun setGrade(vignette: Float, grain: Float, ca: Float) {
+        gradeVignette = vignette.coerceIn(0f, 1f)
+        gradeGrain = grain.coerceIn(0f, 1f)
+        gradeCa = ca.coerceIn(0f, 1f)
+    }
+
+    /** Avanza el reloj del grano (grano quieto no 'vive'). */
+    fun setGradeTime(sec: Float) {
+        if (sec.isFinite()) gradeTimeSec = sec
+    }
 
     fun isReady(): Boolean = ready
 
@@ -87,6 +131,7 @@ class PostProcessChain(
             verticalProgram = ShaderProgram.create(QUAD_VERT, BloomPass.VERTICAL_FRAGMENT)
             toneProgram = ShaderProgram.create(QUAD_VERT, ToneMapPass.FRAGMENT)
             godRaysProgram = ShaderProgram.create(QUAD_VERT, GodRaysPass.FRAGMENT)
+            gradeProgram = ShaderProgram.create(QUAD_VERT, GradePass.FRAGMENT)
 
             uThreshold = GLES20.glGetUniformLocation(thresholdProgram, "uThreshold")
             uBlurDirection = GLES20.glGetUniformLocation(horizontalProgram, "uDirection")
@@ -100,6 +145,11 @@ class PostProcessChain(
             uRaysDecay = GLES20.glGetUniformLocation(godRaysProgram, "uDecay")
             uRaysMaxRadius = GLES20.glGetUniformLocation(godRaysProgram, "uMaxRadius")
             uRaysGain = GLES20.glGetUniformLocation(godRaysProgram, "uGain")
+            uGradeScene = GLES20.glGetUniformLocation(gradeProgram, "uScene")
+            uGradeVignette = GLES20.glGetUniformLocation(gradeProgram, "uVignette")
+            uGradeGrain = GLES20.glGetUniformLocation(gradeProgram, "uGrain")
+            uGradeCa = GLES20.glGetUniformLocation(gradeProgram, "uCa")
+            uGradeTime = GLES20.glGetUniformLocation(gradeProgram, "uTimeSec")
 
             val a = makeTarget(bloomWidth, bloomHeight)
             bloomFboA = a[0]
@@ -110,8 +160,11 @@ class PostProcessChain(
             val l = makeTarget(width, height)
             ldrFbo = l[0]
             ldrTex = l[1]
+            val g = makeTarget(width, height)
+            gradeFbo = g[0]
+            gradeTex = g[1]
 
-            ready = bloomFboA != 0 && bloomFboB != 0 && ldrFbo != 0
+            ready = bloomFboA != 0 && bloomFboB != 0 && ldrFbo != 0 && gradeFbo != 0
         } catch (e: Throwable) {
             ready = false
             release()
@@ -205,6 +258,24 @@ class PostProcessChain(
         GLES20.glUniform1f(uToneExposure, 1.12f)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
+        // Orden del grade (F7): pasa DESPUES del tone map, sobre el LDR ya
+        // sRGB, porque vigneta/grano/CA son un look de salida que debe afectar
+        // a los pixeles mostrados, no al espacio HDR/lineal previo al ACES.
+        // Con gradeEnabled OFF no se paga el pase (se usa el ldr tex directo).
+        if (gradeEnabled) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, gradeFbo)
+            GLES20.glViewport(0, 0, width, height)
+            GLES20.glUseProgram(gradeProgram)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ldrTex)
+            GLES20.glUniform1i(uGradeScene, 0)
+            GLES20.glUniform1f(uGradeVignette, gradeVignette)
+            GLES20.glUniform1f(uGradeGrain, gradeGrain)
+            GLES20.glUniform1f(uGradeCa, gradeCa)
+            GLES20.glUniform1f(uGradeTime, gradeTimeSec)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        }
+
         GLES30.glBindVertexArray(0)
         GLES20.glUseProgram(0)
 
@@ -214,7 +285,7 @@ class PostProcessChain(
             GLES20.glViewport(0, 0, width, height)
             GLES20.glUseProgram(godRaysProgram)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ldrTex)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (gradeEnabled) gradeTex else ldrTex)
             GLES20.glUniform1i(uRaysScene, 0)
             GLES20.glUniform2f(uRaysSun, sunU, sunV)
             GLES20.glUniform1f(uRaysAspect, width.toFloat() / height.toFloat())
@@ -225,7 +296,7 @@ class PostProcessChain(
             GLES30.glBindVertexArray(0)
             GLES20.glUseProgram(0)
         } else {
-            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, ldrFbo)
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, if (gradeEnabled) gradeFbo else ldrFbo)
             GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0)
             GLES20.glViewport(0, 0, width, height)
             GLES30.glBlitFramebuffer(
@@ -241,9 +312,11 @@ class PostProcessChain(
         if (bloomTexA != 0) GLES20.glDeleteTextures(1, intArrayOf(bloomTexA), 0)
         if (bloomTexB != 0) GLES20.glDeleteTextures(1, intArrayOf(bloomTexB), 0)
         if (ldrTex != 0) GLES20.glDeleteTextures(1, intArrayOf(ldrTex), 0)
+        if (gradeTex != 0) GLES20.glDeleteTextures(1, intArrayOf(gradeTex), 0)
         if (bloomFboA != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboA), 0)
         if (bloomFboB != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboB), 0)
         if (ldrFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(ldrFbo), 0)
+        if (gradeFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(gradeFbo), 0)
         if (quadVbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
         if (quadVao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(quadVao), 0)
         if (thresholdProgram != 0) GLES20.glDeleteProgram(thresholdProgram)
@@ -251,12 +324,15 @@ class PostProcessChain(
         if (verticalProgram != 0) GLES20.glDeleteProgram(verticalProgram)
         if (toneProgram != 0) GLES20.glDeleteProgram(toneProgram)
         if (godRaysProgram != 0) GLES20.glDeleteProgram(godRaysProgram)
+        if (gradeProgram != 0) GLES20.glDeleteProgram(gradeProgram)
         bloomTexA = 0
         bloomTexB = 0
         ldrTex = 0
+        gradeTex = 0
         bloomFboA = 0
         bloomFboB = 0
         ldrFbo = 0
+        gradeFbo = 0
         quadVbo = 0
         quadVao = 0
         thresholdProgram = 0
@@ -264,6 +340,7 @@ class PostProcessChain(
         verticalProgram = 0
         toneProgram = 0
         godRaysProgram = 0
+        gradeProgram = 0
         ready = false
     }
 

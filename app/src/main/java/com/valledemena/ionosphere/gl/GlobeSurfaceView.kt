@@ -106,6 +106,21 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setPointSize(raw)
     }
 
+    /** F7: enciende o apaga el grade de salida (vigneta/grano/CA). */
+    fun setGradeEnabled(enabled: Boolean) {
+        renderer.setGradeEnabled(enabled)
+    }
+
+    /** F7: parametros del grade (0 = neutro). */
+    fun setGrade(vignette: Float, grain: Float, ca: Float) {
+        renderer.setGrade(vignette, grain, ca)
+    }
+
+    /** F7: reloj para el grano animado. */
+    fun setGradeTime(sec: Float) {
+        renderer.setGradeTime(sec)
+    }
+
     /** F6c: enciende o apaga los arcos WSPR 3D (por defecto apagados). */
     fun setShowWsprArcs(show: Boolean) {
         renderer.setShowWsprArcs(show)

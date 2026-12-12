@@ -1329,6 +1329,28 @@ class GlobeRenderer(
         wsprSpots = emptyList()
     }
 
+    // ---- F7 post-process grade ----
+
+    /**
+     * F7: enciende/apaga el pase de grade (vigneta/grano/CA). OFF por defecto.
+     * Estetico, no fisico; con parametros neutros no cambia la salida.
+     */
+    fun setGradeEnabled(enabled: Boolean) {
+        postChain?.setGradeEnabled(enabled)
+        requestFrame()
+    }
+
+    /** F7: parametros del grade (0..1), clamp en el pase. */
+    fun setGrade(vignette: Float, grain: Float, ca: Float) {
+        postChain?.setGrade(vignette, grain, ca)
+        requestFrame()
+    }
+
+    /** F7: reloj del grano (grano quieto no 'vive'). */
+    fun setGradeTime(sec: Float) {
+        postChain?.setGradeTime(sec)
+    }
+
     private fun requestFrame() {
         onRenderRequest?.invoke()
     }
