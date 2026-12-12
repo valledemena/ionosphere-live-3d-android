@@ -261,7 +261,7 @@ internal class VolumeLayerRenderer {
     }
 
     /** Libera handles; idempotente. */
-    fun dispose() {
+    fun release() {
         if (!guard.markDisposed()) return
         if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
         if (vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)

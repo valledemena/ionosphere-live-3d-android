@@ -228,4 +228,20 @@ void main() {
 }
 """
     }
+    /** Libera los recursos GL (idempotente: guarda por id y los pone a 0). */
+    fun release() {
+        if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
+        if (positionBuffer != 0) GLES20.glDeleteBuffers(1, intArrayOf(positionBuffer), 0)
+        if (foBuffer != 0) GLES20.glDeleteBuffers(1, intArrayOf(foBuffer), 0)
+        if (cmapTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(cmapTexture), 0)
+        if (program != 0) GLES20.glDeleteProgram(program)
+        vao = 0
+        positionBuffer = 0
+        foBuffer = 0
+        cmapTexture = 0
+        program = 0
+        count = 0
+        uploaded = null
+    }
+
 }

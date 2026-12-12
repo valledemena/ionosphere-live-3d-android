@@ -343,6 +343,9 @@ class GlobeSurfaceView @JvmOverloads constructor(
             renderer.disposeHfTraceLayer()
             renderer.disposeSatellitesLayer()
             renderer.disposeWsprArcsLayer()
+            renderer.disposeStationPointsLayer()
+            renderer.disposeStarfieldLayer()
+            renderer.disposeMoonLayer()
         }
         velocityTracker?.recycle()
         velocityTracker = null

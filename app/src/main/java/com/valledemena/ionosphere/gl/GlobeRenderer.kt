@@ -346,9 +346,9 @@ class GlobeRenderer(
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
         // malla horneada se da por perdida (`slicePair = null`, `force`).
-        sliceLayer?.dispose()
+        sliceLayer?.release()
         sliceLayer = SliceLayerRenderer().also { it.init() }
-        volumeLayer?.dispose()
+        volumeLayer?.release()
         volumeLayer = VolumeLayerRenderer().also { it.init() }
         volumeKey = null
         slicePair = null
@@ -1097,7 +1097,7 @@ class GlobeRenderer(
 
     /** R4.5 P4b: libera la capa. Idempotente y sin GL si ya estaba liberada. */
     fun disposeSliceLayer() {
-        sliceLayer?.dispose()
+        sliceLayer?.release()
         sliceLayer = null
         slicePair = null
         slicePeakLogNe = 0.0f
@@ -1105,7 +1105,7 @@ class GlobeRenderer(
 
     /** R4.6.3: libera el pase volumetrico. Idempotente sin GL si ya estaba liberada. */
     fun disposeVolumeLayer() {
-        volumeLayer?.dispose()
+        volumeLayer?.release()
         volumeLayer = null
         volumeKey = null
     }
@@ -1144,6 +1144,28 @@ class GlobeRenderer(
     }
 
     /** F3: libera la capa. Idempotente sin GL si ya estaba liberada. */
+    /** F1: libera el fondo estelar. */
+    fun disposeStarfieldLayer() {
+        stars?.release()
+        stars = null
+    }
+
+    /** F2: libera la Luna y su textura. */
+    fun disposeMoonLayer() {
+        moon?.release()
+        moon = null
+        if (moonTextureId != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(moonTextureId), 0)
+            moonTextureId = 0
+        }
+    }
+
+    /** R3.4: libera los puntos de estaciones. */
+    fun disposeStationPointsLayer() {
+        stationPoints?.release()
+        stationPoints = null
+    }
+
     fun disposeAuroraLayer() {
         aurora?.release()
         aurora = null
