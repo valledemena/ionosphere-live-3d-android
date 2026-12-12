@@ -63,3 +63,21 @@
   del flag. Verificado en emulador: 12.586 px verdes con dato Ovation real
   (72x72 -> 586 vertices). build + 359 tests JVM OK.
 - Siguiente: F4 magnetosfera (Shue + lineas de campo), F5 viento solar, F6...
+
+
+## Divergencias declaradas Android vs Desktop (revision 2026-12-12)
+
+No son bugs silenciosos: se declaran aqui (B7/B8/B9 de la revision arquitectonica).
+
+- **Post-proceso**: la curva ACES de Android no es bit-identica a la del desktop;
+  el blend de capas de datos es `ONE/ONE` en Android frente a `SRC_ALPHA/ONE` en
+  algunas capas del desktop; el orden de god rays difiere. Efecto visual NO
+  MEDIBLE sin dispositivo; no se cambia a ciegas.
+- **Ruta HF**: un unico foF2/hmF2 (media del par TX/RX) para todos los saltos;
+  el desktop muestrea la rejilla por salto.
+- **Satelites**: propagacion Kepler 2 cuerpos (+J2 declarado en la geometria)
+  frente al modelo del desktop; sin SGP4 completo.
+- **Aurora**: ovalo con `GL_LINES`, no cortinas 3D (rotulado en el HUD como
+  "aurora oval").
+- **Paneles**: Geospace es un resumen con datos existentes; Solar imagery usa
+  SDO AIA-304, no LASCO/D-RAP.
