@@ -7,8 +7,10 @@ import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.model.SpaceWeatherData
 import com.valledemena.ionosphere.data.net.Outcome
 import com.valledemena.ionosphere.core.SatelliteGeometry
+import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.data.source.AuroraAdapter
 import com.valledemena.ionosphere.data.source.TleAdapter
+import com.valledemena.ionosphere.data.source.WsprAdapter
 import com.valledemena.ionosphere.data.source.DstAdapter
 import com.valledemena.ionosphere.data.source.SpaceWeatherAdapter
 import com.valledemena.ionosphere.data.source.ionosondes.IonosondeAdapter
@@ -20,7 +22,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Seccion del HUD: cada una con su adapter, su TTL y su ciclo propio. */
-enum class HudSection { KP, DST, FOF2, AURORA, TLE }
+enum class HudSection { KP, DST, FOF2, AURORA, TLE, WSPR }
 
 /**
  * Valor presentable: outcome crudo del adapter + etiqueta de edad con la
@@ -52,6 +54,7 @@ class HudStore internal constructor(
     fof2Source: HudSource<IonosondeData>,
     auroraSource: HudSource<AuroraData>,
     tleSource: HudSource<List<SatelliteGeometry.Tle>>,
+    wsprSource: HudSource<List<WsprArcGeometry.Spot>>,
     private val clock: () -> Long,
     private val scope: CoroutineScope,
     private val tickMs: Long = 1_000L,
@@ -103,6 +106,7 @@ class HudStore internal constructor(
     private val fof2Slot = Slot(DataTtl.IONOSONDES_DATA_MS, fof2Source)
     private val auroraSlot = Slot(DataTtl.AURORA_MS, auroraSource)
     private val tleSlot = Slot(DataTtl.TLE_MS, tleSource)
+    private val wsprSlot = Slot(DataTtl.WSPR_MS, wsprSource)
 
     // F3: interruptor de la aurora 3D, apagado por defecto. Estado canonico
     // del toggle; el panel lo presenta y el propietario de la superficie lo
@@ -158,6 +162,16 @@ class HudStore internal constructor(
 
     fun isSatellites3dEnabled(): Boolean = satellites3dEnabled
 
+    // F6c: interruptor de los arcos WSPR 3D, apagado por defecto. Mismo patron:
+    // el panel lo presenta y el propietario de la superficie lo propaga.
+    @Volatile private var wsprArcs3dEnabled = false
+
+    fun setWsprArcs3dEnabled(show: Boolean) {
+        wsprArcs3dEnabled = show
+    }
+
+    fun isWsprArcs3dEnabled(): Boolean = wsprArcs3dEnabled
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()
@@ -167,6 +181,7 @@ class HudStore internal constructor(
             HudSection.FOF2 to fof2Slot.attempt(nowMs),
             HudSection.AURORA to auroraSlot.attempt(nowMs),
             HudSection.TLE to tleSlot.attempt(nowMs),
+            HudSection.WSPR to wsprSlot.attempt(nowMs),
         )
     }
 
@@ -177,6 +192,7 @@ class HudStore internal constructor(
     fun fof2(): HudEntry<IonosondeData>? = fof2Slot.entry
     fun aurora(): HudEntry<AuroraData>? = auroraSlot.entry
     fun tle(): HudEntry<List<SatelliteGeometry.Tle>>? = tleSlot.entry
+    fun wspr(): HudEntry<List<WsprArcGeometry.Spot>>? = wsprSlot.entry
 
     // ---- ciclo foreground-only (DATA_CONTRACT s5) ----
 
@@ -218,6 +234,7 @@ class HudStore internal constructor(
             ionosondes: IonosondeAdapter,
             aurora: AuroraAdapter,
             tle: TleAdapter,
+            wspr: WsprAdapter,
             clock: () -> Long = System::currentTimeMillis,
             scope: CoroutineScope,
             tickMs: Long = 1_000L,
@@ -227,6 +244,7 @@ class HudStore internal constructor(
             fof2Source = HudSource<IonosondeData> { ionosondes.fetch() },
             auroraSource = HudSource<AuroraData> { aurora.fetch() },
             tleSource = HudSource<List<SatelliteGeometry.Tle>> { tle.fetch() },
+            wsprSource = HudSource<List<WsprArcGeometry.Spot>> { wspr.fetch() },
             clock = clock,
             scope = scope,
             tickMs = tickMs,

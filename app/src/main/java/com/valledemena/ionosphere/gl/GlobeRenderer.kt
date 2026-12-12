@@ -13,6 +13,7 @@ import com.valledemena.ionosphere.R
 import com.valledemena.ionosphere.core.PlaceholderGlobeTexture
 import com.valledemena.ionosphere.core.SolarWindGeometry
 import com.valledemena.ionosphere.core.SatelliteGeometry
+import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.core.iono.DensityVolume
 import com.valledemena.ionosphere.core.iono.SLICE_OPACITY_DEFAULT
 import com.valledemena.ionosphere.core.iono.SlicePair
@@ -234,6 +235,14 @@ class GlobeRenderer(
     private var satellitePointSize = 4f
     private var satelliteOpacity = 1.0f
 
+    // F6c: capa de arcos WSPR, apagada por defecto. `wsprSpots` son los spots
+    // que el renderer convierte con buildArcs; vacios o invalidos => no se
+    // dibuja (no se inventa un arco).
+    private var wsprArcs: WsprArcsRenderer? = null
+    @Volatile private var wsprArcs3dEnabled = false
+    @Volatile private var wsprSpots: List<WsprArcGeometry.Spot> = emptyList()
+    private var wsprArcsOpacity = 1.0f
+
     // R4.5 P4b: capa de cortina, apagada por defecto (`SliceLayer.h:41`). El
     // volumen se inyecta y hoy es null: R4.6 cablea `profileGrid` +
     // `buildDensityVolume` y con eso llega el gate visual.
@@ -330,6 +339,9 @@ class GlobeRenderer(
         // F6b: capa de satelites. Mismo patron de ciclo de vida.
         satellites?.release()
         satellites = SatellitesRenderer().also { it.init() }
+        // F6c: capa de arcos WSPR. Mismo patron de ciclo de vida.
+        wsprArcs?.release()
+        wsprArcs = WsprArcsRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
@@ -522,6 +534,11 @@ class GlobeRenderer(
         // geografico, rota con el globo). Apagados por defecto; sin estados
         // validos no dibujan nada.
         drawSatellites()
+
+        // F6c: arcos WSPR despues de los satelites y antes de la atmosfera
+        // (marco geografico, rota con el globo). Apagados por defecto; sin
+        // spots validos no dibujan nada.
+        drawWsprArcs()
 
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
@@ -730,6 +747,19 @@ class GlobeRenderer(
         if (!satellites3dEnabled) return
         val layer = satellites ?: return
         layer.draw(mvp, satelliteStates, satellitePointSize, satelliteOpacity)
+    }
+
+    /**
+     * F6c: dibuja la capa de arcos WSPR. Solo corre con la capa encendida y
+     * spots validos presentes; sin datos no se dibuja ni se toca GL.
+     *
+     * Los arcos son geograficos (lat/lon) y deben rotar con el globo: se pasa
+     * `mvp` (no `viewProjection`), como la ruta HF.
+     */
+    private fun drawWsprArcs() {
+        if (!wsprArcs3dEnabled) return
+        val layer = wsprArcs ?: return
+        layer.draw(mvp, wsprSpots, wsprArcsOpacity)
     }
 
     /**
@@ -1267,6 +1297,36 @@ class GlobeRenderer(
         satellites?.release()
         satellites = null
         satelliteStates = emptyList()
+    }
+
+    // ---- F6c arcos WSPR 3D ----
+
+    /**
+     * F6c: enciende/apaga la capa de arcos WSPR. Por defecto apagada. Solo
+     * dibuja con spots validos presentes (`setWsprSpots`).
+     */
+    fun setShowWsprArcs(show: Boolean) {
+        if (wsprArcs3dEnabled == show) return
+        wsprArcs3dEnabled = show
+        requestFrame()
+    }
+
+    /**
+     * F6c: alimenta los spots WSPR. Una lista vacia o sin spots validos => no
+     * se dibuja (no se inventa un arco). El renderer recomputa `buildArcs` solo
+     * si la lista cambia (key barato).
+     */
+    fun setWsprSpots(spots: List<WsprArcGeometry.Spot>) {
+        if (wsprSpots === spots) return
+        wsprSpots = spots
+        requestFrame()
+    }
+
+    /** F6c: libera la capa. Idempotente sin GL si ya estaba liberada. */
+    fun disposeWsprArcsLayer() {
+        wsprArcs?.release()
+        wsprArcs = null
+        wsprSpots = emptyList()
     }
 
     private fun requestFrame() {

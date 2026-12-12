@@ -82,6 +82,8 @@ fun HudPanel(
     onHfTrace3dToggle: (Boolean) -> Unit = {},
     satellites3dEnabled: Boolean = false,
     onSatellites3dToggle: (Boolean) -> Unit = {},
+    wsprArcs3dEnabled: Boolean = false,
+    onWsprArcs3dToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -151,6 +153,10 @@ fun HudPanel(
             SatellitesSection(
                 on = satellites3dEnabled,
                 onToggle = onSatellites3dToggle,
+            )
+            WsprArcsSection(
+                on = wsprArcs3dEnabled,
+                onToggle = onWsprArcs3dToggle,
             )
         }
     }
@@ -380,6 +386,29 @@ private fun SatellitesSection(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "sats",
+            color = SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.width(52.dp),
+        )
+        Switch(checked = on, onCheckedChange = onToggle)
+    }
+}
+
+// ---- Seccion arcos WSPR 3D (F6c) ----
+
+/**
+ * Interruptor de la capa de arcos WSPR, apagado por defecto. Solo el toggle:
+ * los spots y su edad los decide el propietario de la superficie (via
+ * GlobeScreen), no el panel.
+ */
+@Composable
+private fun WsprArcsSection(
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "wspr",
             color = SLATE,
             fontSize = 11.sp,
             modifier = Modifier.width(52.dp),

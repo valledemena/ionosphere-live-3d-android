@@ -18,6 +18,7 @@ import com.valledemena.ionosphere.data.net.InMemoryCache
 import com.valledemena.ionosphere.data.net.OkHttpHttpClient
 import com.valledemena.ionosphere.data.source.AuroraAdapter
 import com.valledemena.ionosphere.data.source.TleAdapter
+import com.valledemena.ionosphere.data.source.WsprAdapter
 import com.valledemena.ionosphere.data.source.DstAdapter
 import com.valledemena.ionosphere.data.source.SpaceWeatherAdapter
 import com.valledemena.ionosphere.data.source.ionosondes.IonosondeAdapter
@@ -139,6 +140,7 @@ class MainActivity : ComponentActivity() {
             ionosondes = IonosondeAdapter(http, cache),
             aurora = AuroraAdapter(http, cache),
             tle = TleAdapter(http, cache),
+            wspr = WsprAdapter(http, cache),
             scope = CoroutineScope(Dispatchers.IO),
         )
     }

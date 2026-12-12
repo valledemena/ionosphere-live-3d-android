@@ -77,9 +77,11 @@ class HudStoreTest {
         },
         tleSource: HudSource<List<com.valledemena.ionosphere.core.SatelliteGeometry.Tle>> =
             HudSource { Outcome.Failed(RuntimeException("sin tle")) },
+        wsprSource: HudSource<List<com.valledemena.ionosphere.core.WsprArcGeometry.Spot>> =
+            HudSource { Outcome.Failed(RuntimeException("sin wspr")) },
         clock: () -> Long = { 0L },
     ): HudStore = HudStore(
-        swSource, dstSource, ionoSource, auroraSource, tleSource, clock,
+        swSource, dstSource, ionoSource, auroraSource, tleSource, wsprSource, clock,
         CoroutineScope(Dispatchers.Default),
     )
 

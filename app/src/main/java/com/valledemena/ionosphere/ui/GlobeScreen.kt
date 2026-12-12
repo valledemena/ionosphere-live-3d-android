@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.valledemena.ionosphere.core.AuroraGeometry
 import com.valledemena.ionosphere.core.HfTraceGeometry
 import com.valledemena.ionosphere.core.SatelliteGeometry
+import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.core.ReplaySettings
 import com.valledemena.ionosphere.core.SolarPosition
 import com.valledemena.ionosphere.core.iono.F107_DEFAULT
@@ -99,6 +100,10 @@ fun GlobeScreen(
     // F6b: toggle de satelites 3D (estado canonico en HudStore).
     var satellites3d by remember {
         mutableStateOf(hudStore?.isSatellites3dEnabled() ?: false)
+    }
+    // F6c: toggle de arcos WSPR 3D (estado canonico en HudStore).
+    var wsprArcs3d by remember {
+        mutableStateOf(hudStore?.isWsprArcs3dEnabled() ?: false)
     }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
@@ -213,6 +218,28 @@ fun GlobeScreen(
 
     LaunchedEffect(view, satellites3d) {
         view?.setShowSatellites(satellites3d)
+    }
+
+    LaunchedEffect(view, wsprArcs3d) {
+        view?.setShowWsprArcs(wsprArcs3d)
+    }
+
+    // F6c: alimenta los arcos con los spots WSPR (edad decidida en el adaptador).
+    LaunchedEffect(view, hudStore, wsprArcs3d) {
+        val surfaceView = view ?: return@LaunchedEffect
+        while (true) {
+            val spots = when (val o = hudStore?.wspr()?.outcome) {
+                is Outcome.Live -> o.value
+                is Outcome.Cached -> o.value
+                else -> null
+            }
+            if (!wsprArcs3d || spots.isNullOrEmpty()) {
+                surfaceView.setWsprSpots(emptyList())
+            } else {
+                surfaceView.setWsprSpots(spots)
+            }
+            delay(10_000L)
+        }
     }
 
     // F6b: propaga los TLE al instante actual (Kepler 2 cuerpos declarado).
@@ -507,6 +534,12 @@ fun GlobeScreen(
                     satellites3d = on
                     hudStore.setSatellites3dEnabled(on)
                     view?.setShowSatellites(on)
+                },
+                wsprArcs3dEnabled = wsprArcs3d,
+                onWsprArcs3dToggle = { on ->
+                    wsprArcs3d = on
+                    hudStore.setWsprArcs3dEnabled(on)
+                    view?.setShowWsprArcs(on)
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)

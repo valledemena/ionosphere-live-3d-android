@@ -106,6 +106,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setPointSize(raw)
     }
 
+    /** F6c: enciende o apaga los arcos WSPR 3D (por defecto apagados). */
+    fun setShowWsprArcs(show: Boolean) {
+        renderer.setShowWsprArcs(show)
+    }
+
+    /** F6c: spots WSPR con edad para los arcos. */
+    fun setWsprSpots(spots: List<com.valledemena.ionosphere.core.WsprArcGeometry.Spot>) {
+        renderer.setWsprSpots(spots)
+    }
+
     /** F6b: enciende o apaga los satelites 3D (por defecto apagados). */
     fun setShowSatellites(show: Boolean) {
         renderer.setShowSatellites(show)

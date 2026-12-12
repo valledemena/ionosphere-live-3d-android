@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Excepcion de cleartext ACOTADA: WSPRnet olddb solo sirve por HTTP plano
+  (declarado en F6c). El resto de la app sigue exigiendo HTTPS por defecto.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">wsprnet.org</domain>
+        <domain includeSubdomains="true">www.wsprnet.org</domain>
+    </domain-config>
+</network-security-config>
