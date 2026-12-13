@@ -119,6 +119,16 @@ fun HudPanel(
     onSunRegionsToggle: (Boolean) -> Unit = {},
     lascoDrapEnabled: Boolean = false,
     onLascoDrapToggle: (Boolean) -> Unit = {},
+    taaEnabled: Boolean = false,
+    onTaaToggle: (Boolean) -> Unit = {},
+    lut3dEnabled: Boolean = false,
+    onLut3dToggle: (Boolean) -> Unit = {},
+    dofEnabled: Boolean = false,
+    onDofToggle: (Boolean) -> Unit = {},
+    atmoLutMode: Boolean = false,
+    onAtmoLutToggle: (Boolean) -> Unit = {},
+    atmoPhysicalSky: Boolean = false,
+    onAtmoSkyToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -187,6 +197,11 @@ fun HudPanel(
                         geoOverlayOn = geoOverlayEnabled, onGeoOverlayToggle = onGeoOverlayToggle,
                         gradeOn = gradeEnabled, onGradeToggle = onGradeEnabledToggle,
                         bloomMipsOn = bloomMipsEnabled, onBloomMipsToggle = onBloomMipsToggle,
+                        taaOn = taaEnabled, onTaaToggle = onTaaToggle,
+                        lut3dOn = lut3dEnabled, onLut3dToggle = onLut3dToggle,
+                        dofOn = dofEnabled, onDofToggle = onDofToggle,
+                        atmoLutOn = atmoLutMode, onAtmoLutToggle = onAtmoLutToggle,
+                        atmoSkyOn = atmoPhysicalSky, onAtmoSkyToggle = onAtmoSkyToggle,
                         gradeVignette = gradeVignette, gradeGrain = gradeGrain, gradeCa = gradeCa,
                         onGradeVignette = onGradeVignette, onGradeGrain = onGradeGrain, onGradeCa = onGradeCa,
                         parkerOn = parkerPanelEnabled, onParkerToggle = onParkerPanelToggle,
@@ -227,6 +242,11 @@ private fun MenuSections(
     geoOverlayOn: Boolean, onGeoOverlayToggle: (Boolean) -> Unit,
     gradeOn: Boolean, onGradeToggle: (Boolean) -> Unit,
     bloomMipsOn: Boolean, onBloomMipsToggle: (Boolean) -> Unit,
+    taaOn: Boolean, onTaaToggle: (Boolean) -> Unit,
+    lut3dOn: Boolean, onLut3dToggle: (Boolean) -> Unit,
+    dofOn: Boolean, onDofToggle: (Boolean) -> Unit,
+    atmoLutOn: Boolean, onAtmoLutToggle: (Boolean) -> Unit,
+    atmoSkyOn: Boolean, onAtmoSkyToggle: (Boolean) -> Unit,
     gradeVignette: Float, gradeGrain: Float, gradeCa: Float,
     onGradeVignette: (Float) -> Unit, onGradeGrain: (Float) -> Unit, onGradeCa: (Float) -> Unit,
     parkerOn: Boolean, onParkerToggle: (Boolean) -> Unit,
@@ -272,6 +292,13 @@ private fun MenuSections(
         MenuGroup.Group.POST to {
             GradeSection(gradeOn, onGradeToggle, gradeVignette, gradeGrain, gradeCa, onGradeVignette, onGradeGrain, onGradeCa)
             PanelToggleSection("bloom mips", bloomMipsOn, onBloomMipsToggle)
+            PanelToggleSection("taa", taaOn, onTaaToggle)
+            PanelToggleSection("lut 3d", lut3dOn, onLut3dToggle)
+            PanelToggleSection("dof", dofOn, onDofToggle)
+            // atmo lut / atmo sky: DIFERIDOS. El shader de atmosfera es un
+            // artefacto verificado (W11) y aun no declara uLutMode: mostrar el
+            // interruptor sin efecto seria enganoso. Se retoman en su propio
+            // slice con verificacion W11.
         },
         MenuGroup.Group.RADIO to {
             // F9: matriz de bandas del circuito HF (LUF/MUF desde HudStore).

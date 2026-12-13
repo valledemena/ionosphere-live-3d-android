@@ -124,6 +124,10 @@ fun GlobeScreen(
         mutableStateOf(hudStore?.isWsprArcs3dEnabled() ?: false)
     }
     // F10 ronda 1: Van Allen, overlays Geospace y bloom mips (estado en HudStore).
+    // F10 ronda 3: TAA, LUT 3D y DOF (estado en HudStore).
+    var taaEnabled by remember { mutableStateOf(hudStore?.isTaaEnabled() ?: false) }
+    var lut3dEnabled by remember { mutableStateOf(hudStore?.isLut3dEnabled() ?: false) }
+    var dofEnabled by remember { mutableStateOf(hudStore?.isDofEnabled() ?: false) }
     var vanAllenLayer by remember { mutableStateOf(hudStore?.isVanAllenLayerEnabled() ?: false) }
     var geoOverlay by remember { mutableStateOf(hudStore?.isGeoOverlayEnabled() ?: false) }
     var bloomMips by remember { mutableStateOf(hudStore?.isBloomMipsEnabled() ?: false) }
@@ -473,6 +477,15 @@ fun GlobeScreen(
     LaunchedEffect(view, bloomMips) {
         view?.setBloomMipsEnabled(bloomMips)
     }
+    LaunchedEffect(view, taaEnabled) {
+        view?.setTaaEnabled(taaEnabled)
+    }
+    LaunchedEffect(view, lut3dEnabled) {
+        view?.setLut3dEnabled(lut3dEnabled)
+    }
+    LaunchedEffect(view, dofEnabled) {
+        view?.setDofEnabled(dofEnabled)
+    }
     LaunchedEffect(view, hudStore, solarEpochMs) {
         val surfaceView = view ?: return@LaunchedEffect
         while (true) {
@@ -688,6 +701,24 @@ fun GlobeScreen(
                     bloomMips = on
                     hudStore.setBloomMipsEnabled(on)
                     view?.setBloomMipsEnabled(on)
+                },
+                taaEnabled = taaEnabled,
+                onTaaToggle = { on ->
+                    taaEnabled = on
+                    hudStore.setTaaEnabled(on)
+                    view?.setTaaEnabled(on)
+                },
+                lut3dEnabled = lut3dEnabled,
+                onLut3dToggle = { on ->
+                    lut3dEnabled = on
+                    hudStore.setLut3dEnabled(on)
+                    view?.setLut3dEnabled(on)
+                },
+                dofEnabled = dofEnabled,
+                onDofToggle = { on ->
+                    dofEnabled = on
+                    hudStore.setDofEnabled(on)
+                    view?.setDofEnabled(on)
                 },
                 aurora3dEnabled = aurora3d,
                 onAurora3dToggle = { on ->

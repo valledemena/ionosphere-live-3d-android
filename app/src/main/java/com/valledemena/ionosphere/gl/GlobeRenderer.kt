@@ -151,6 +151,7 @@ class GlobeRenderer(
     private var uAtmoCameraPos = 0
     private var uAtmoIntensity = 0
     private var uAtmoSteps = 0
+    private var uAtmoLutMode = -1  // -1 = el shader no soporta modos (solo High)
     private var uAtmoLightSteps = 0
     // R4.6.7 (iso-bands): uniforms del glow (golden por AtmoShaderConstants).
     private var uShowIso = 0
@@ -325,6 +326,7 @@ class GlobeRenderer(
         uAtmoIntensity = GLES20.glGetUniformLocation(atmoProgram, "uIntensity")
         uAtmoSteps = GLES20.glGetUniformLocation(atmoProgram, "uSteps")
         uAtmoLightSteps = GLES20.glGetUniformLocation(atmoProgram, "uLightSteps")
+        uAtmoLutMode = GLES20.glGetUniformLocation(atmoProgram, "uLutMode")
 
         uploadMesh()
         uploadAtmoMesh()
@@ -592,6 +594,10 @@ class GlobeRenderer(
             // R4.6.7 (iso-bands): glow apagado por defecto; solo activo con
             // showIso y volumen activo (sin volumen ON el glow no corre).
             GLES20.glUniform1i(uShowIso, if (showIso && sliceVolume != null) 1 else 0)
+            // F10-r3M: modo de atmosfera. 0=High (default), 1=LUT, 2=physical sky.
+            // Si el shader no declara uLutMode (location -1) es un no-op.
+            val lutMode = if (atmoPhysicalSky) 2 else if (atmoLutMode) 1 else 0
+            if (uAtmoLutMode >= 0) GLES20.glUniform1i(uAtmoLutMode, lutMode)
 
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
@@ -1532,6 +1538,47 @@ class GlobeRenderer(
     /** F10-r1C: bloom por cadena mip. OFF por defecto; con OFF salida identica. */
     fun setBloomMipsEnabled(enabled: Boolean) {
         postChain?.setBloomMipsEnabled(enabled)
+        requestFrame()
+    }
+
+    /** F10-r3J: TAA. OFF por defecto; con OFF salida identica. */
+    fun setTaaEnabled(enabled: Boolean) {
+        postChain?.setTaaEnabled(enabled)
+        requestFrame()
+    }
+
+    /** F10-r3J: resetea el historial de TAA (camara o dato cambiaron). */
+    fun resetTaa() {
+        postChain?.resetTaa()
+    }
+
+    /** F10-r3K: LUT 3D de color. OFF por defecto (identidad exacta). */
+    fun setLut3dEnabled(enabled: Boolean) {
+        postChain?.setLut3dEnabled(enabled)
+        requestFrame()
+    }
+
+    /** F10-r3L: DOF radial aproximado. OFF por defecto. */
+    fun setDofEnabled(enabled: Boolean) {
+        postChain?.setDofEnabled(enabled)
+        requestFrame()
+    }
+
+    // ---- F10-r3M: modos de atmosfera (LUT / physical sky). OFF por defecto;
+    // el modo High (u_lutMode=0) sigue siendo el default. El shader debe
+    // declarar `u_lutMode`; si no, glUniform1i sobre un location -1 es no-op.
+    @Volatile private var atmoLutMode = false
+    @Volatile private var atmoPhysicalSky = false
+
+    fun setAtmoLutMode(enabled: Boolean) {
+        if (atmoLutMode == enabled) return
+        atmoLutMode = enabled
+        requestFrame()
+    }
+
+    fun setAtmoPhysicalSky(enabled: Boolean) {
+        if (atmoPhysicalSky == enabled) return
+        atmoPhysicalSky = enabled
         requestFrame()
     }
 

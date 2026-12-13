@@ -231,6 +231,49 @@ class HudStore internal constructor(
 
     fun isBloomMipsEnabled(): Boolean = bloomMipsEnabled
 
+    // F10-r3J: acumulacion temporal (TAA). OFF.
+    @Volatile private var taaEnabled = false
+
+    fun setTaaEnabled(enabled: Boolean) {
+        taaEnabled = enabled
+    }
+
+    fun isTaaEnabled(): Boolean = taaEnabled
+
+    // F10-r3K: LUT 3D de color. OFF.
+    @Volatile private var lut3dEnabled = false
+
+    fun setLut3dEnabled(enabled: Boolean) {
+        lut3dEnabled = enabled
+    }
+
+    fun isLut3dEnabled(): Boolean = lut3dEnabled
+
+    // F10-r3L: DOF radial aproximado. OFF.
+    @Volatile private var dofEnabled = false
+
+    fun setDofEnabled(enabled: Boolean) {
+        dofEnabled = enabled
+    }
+
+    fun isDofEnabled(): Boolean = dofEnabled
+
+    // F10-r3M: modos de atmosfera LUT / physical sky. OFF (High por defecto).
+    @Volatile private var atmoLutMode = false
+    @Volatile private var atmoPhysicalSky = false
+
+    fun setAtmoLutMode(enabled: Boolean) {
+        atmoLutMode = enabled
+    }
+
+    fun isAtmoLutMode(): Boolean = atmoLutMode
+
+    fun setAtmoPhysicalSky(enabled: Boolean) {
+        atmoPhysicalSky = enabled
+    }
+
+    fun isAtmoPhysicalSky(): Boolean = atmoPhysicalSky
+
     // F7b: panel 2D de la espiral de Parker, apagado por defecto. Es una
     // ventana de diagnostico (esquematica, estetica), no una capa 3D.
     @Volatile private var parkerPanelEnabled = false

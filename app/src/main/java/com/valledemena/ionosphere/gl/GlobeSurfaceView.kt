@@ -182,6 +182,21 @@ class GlobeSurfaceView @JvmOverloads constructor(
         )
     }
 
+    /** F10 ronda 3: acumulacion temporal (TAA). */
+    fun setTaaEnabled(enabled: Boolean) {
+        renderer.setTaaEnabled(enabled)
+    }
+
+    /** F10 ronda 3: LUT 3D de color en el composite. */
+    fun setLut3dEnabled(enabled: Boolean) {
+        renderer.setLut3dEnabled(enabled)
+    }
+
+    /** F10 ronda 3: desenfoque radial (DOF aproximado). */
+    fun setDofEnabled(enabled: Boolean) {
+        renderer.setDofEnabled(enabled)
+    }
+
     /** F10 ronda 1: enciende/apaga los cinturones de Van Allen. */
     fun setShowVanAllen(show: Boolean) {
         renderer.setShowVanAllen(show)

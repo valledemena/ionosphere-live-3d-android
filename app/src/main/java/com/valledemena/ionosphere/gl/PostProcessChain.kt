@@ -2,6 +2,8 @@ package com.valledemena.ionosphere.gl
 
 import android.opengl.GLES20
 import android.opengl.GLES30
+import com.valledemena.ionosphere.core.DofKernel
+import com.valledemena.ionosphere.core.Lut3d
 import com.valledemena.ionosphere.render.BloomPass
 import com.valledemena.ionosphere.render.GodRaysPass
 import com.valledemena.ionosphere.render.ToneMapPass
@@ -85,6 +87,32 @@ class PostProcessChain(
     private var uCombM1 = -1
     private var uCombM2 = -1
 
+    // ---- F10-r3: TAA (J), LUT 3D (K), DOF (L) ----
+    private var presentFbo = 0
+    private var presentTex = 0
+    private var lutFbo = 0
+    private var lutTex = 0
+    private var dofFbo = 0
+    private var dofTex = 0
+    private var dofProgram = 0
+    private var uDofScene = -1
+    private var uDofTaps = -1
+    private var uDofStrength = -1
+    private var lutProgram = 0
+    private var uLutScene = -1
+    private var lutTexture = 0
+    private var taaProgram = 0
+    private var uTaaCurrent = -1
+    private var uTaaPrev = -1
+    private var uTaaAlpha = -1
+    private val taaHistoryFbo = IntArray(2)
+    private val taaHistoryTex = IntArray(2)
+    private var taaCur = 0
+    private var taaHistoryDirty = true
+
+    // F10-r3 DOF taps (declarados, 8 taps).
+    private val dofTaps = FloatArray(16) // (dx,dy)*8
+
     private var ready = false
 
     /** Interruptor del pase de grade (estetico, no fisico). OFF por defecto. */
@@ -105,6 +133,44 @@ class PostProcessChain(
 
     fun setBloomMipsEnabled(enabled: Boolean) {
         bloomMipsEnabled = enabled
+    }
+
+    /** F10-r3J: acumulacion temporal (TAA). OFF por defecto (identidad). */
+    private var taaEnabled = false
+    private var taaAlpha = 0.5f
+
+    fun setTaaEnabled(enabled: Boolean) {
+        taaEnabled = enabled
+        if (enabled) resetTaa()
+    }
+
+    /**
+     * Resetea el historial de TAA cuando cambia la camara o el dato (el host lo
+     * llama); el historial se reinicia con el frame actual => identidad.
+     */
+    fun resetTaa() {
+        taaCur = 0
+        // Marcador: el primer draw hara history == current (identidad).
+        taaHistoryDirty = true
+    }
+
+    /** F10-r3K: LUT 3D de color. OFF por defecto (identidad exacta). */
+    private var lut3dEnabled = false
+
+    fun setLut3dEnabled(enabled: Boolean) {
+        lut3dEnabled = enabled
+    }
+
+    /** F10-r3L: DOF radial aproximado. OFF por defecto. */
+    private var dofEnabled = false
+    private var dofStrength = 0.05f
+
+    fun setDofEnabled(enabled: Boolean) {
+        dofEnabled = enabled
+    }
+
+    fun setDofStrength(strength: Float) {
+        dofStrength = if (strength.isFinite()) strength.coerceIn(0f, 1f) else 0f
     }
 
     /**
@@ -186,6 +252,26 @@ class PostProcessChain(
             uCombM1 = GLES20.glGetUniformLocation(mipCombineProgram, "uM1")
             uCombM2 = GLES20.glGetUniformLocation(mipCombineProgram, "uM2")
 
+            // F10-r3: TAA / LUT / DOF programas.
+            dofProgram = ShaderProgram.create(QUAD_VERT, DOF_FRAGMENT)
+            uDofScene = GLES20.glGetUniformLocation(dofProgram, "uScene")
+            uDofTaps = GLES20.glGetUniformLocation(dofProgram, "uTaps[0]")
+            uDofStrength = GLES20.glGetUniformLocation(dofProgram, "uStrength")
+            lutProgram = ShaderProgram.create(QUAD_VERT, LUT_FRAGMENT)
+            uLutScene = GLES20.glGetUniformLocation(lutProgram, "uScene")
+            taaProgram = ShaderProgram.create(QUAD_VERT, TAA_FRAGMENT)
+            uTaaCurrent = GLES20.glGetUniformLocation(taaProgram, "uCurrent")
+            uTaaPrev = GLES20.glGetUniformLocation(taaProgram, "uPrev")
+            uTaaAlpha = GLES20.glGetUniformLocation(taaProgram, "uAlpha")
+
+            // F10-r3L: taps de DOF (declarados via DofKernel.taps).
+            val taps = DofKernel.taps(1.0f, 8)
+            val n = minOf(taps.size / 2, 8)
+            for (i in 0 until n) {
+                dofTaps[i * 2] = taps[i * 2]
+                dofTaps[i * 2 + 1] = taps[i * 2 + 1]
+            }
+
             val a = makeTarget(bloomWidth, bloomHeight)
             bloomFboA = a[0]
             bloomTexA = a[1]
@@ -211,6 +297,19 @@ class PostProcessChain(
             val comb = makeTarget(bloomWidth, bloomHeight)
             mipCombineFbo = comb[0]
             mipCombineTex = comb[1]
+
+            // F10-r3: present + TAA history (escala de escena). LUT 3D identidad.
+            val pr = makeTarget(width, height)
+            presentFbo = pr[0]; presentTex = pr[1]
+            val lt = makeTarget(width, height)
+            lutFbo = lt[0]; lutTex = lt[1]
+            val df = makeTarget(width, height)
+            dofFbo = df[0]; dofTex = df[1]
+            for (i in 0 until 2) {
+                val h = makeTarget(width, height)
+                taaHistoryFbo[i] = h[0]; taaHistoryTex[i] = h[1]
+            }
+            lutTexture = makeLutTexture()
 
             ready = bloomFboA != 0 && bloomFboB != 0 && ldrFbo != 0 && gradeFbo != 0
         } catch (e: Throwable) {
@@ -332,6 +431,14 @@ class PostProcessChain(
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
 
+        // F10-r3: LUT 3D -> DOF -> TAA (cada uno gated; sin flag salida identica).
+        var baseTex = if (gradeEnabled) gradeTex else ldrTex
+        var baseFbo = if (gradeEnabled) gradeFbo else ldrFbo
+        if (lut3dEnabled) { baseTex = runLut(baseTex); baseFbo = lutFbo }
+        if (dofEnabled) { baseTex = runDof(baseTex); baseFbo = dofFbo }
+        val resultTex = runTaa(baseTex)
+        if (taaEnabled) baseFbo = taaHistoryFbo[taaCur] // runTaa dejo el resultado en taaCur
+
         GLES30.glBindVertexArray(0)
         GLES20.glUseProgram(0)
 
@@ -341,7 +448,7 @@ class PostProcessChain(
             GLES20.glViewport(0, 0, width, height)
             GLES20.glUseProgram(godRaysProgram)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (gradeEnabled) gradeTex else ldrTex)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, resultTex)
             GLES20.glUniform1i(uRaysScene, 0)
             GLES20.glUniform2f(uRaysSun, sunU, sunV)
             GLES20.glUniform1f(uRaysAspect, width.toFloat() / height.toFloat())
@@ -352,7 +459,7 @@ class PostProcessChain(
             GLES30.glBindVertexArray(0)
             GLES20.glUseProgram(0)
         } else {
-            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, if (gradeEnabled) gradeFbo else ldrFbo)
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, baseFbo)
             GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0)
             GLES20.glViewport(0, 0, width, height)
             GLES30.glBlitFramebuffer(
@@ -422,12 +529,114 @@ class PostProcessChain(
         return mipCombineTex
     }
 
+    /**
+     * F10-r3K: sube la LUT de color 3D (identidad, N a lo largo de cada eje).
+     * texel[i]=i/(N-1) por canal => con la aproximacion de texel centrada, el
+     * mapeo coord=(c*(N-1)+0.5)/N devuelve el color original (identidad).
+     */
+    private fun makeLutTexture(): Int {
+        val n = Lut3d.N
+        if (n <= 0) return 0
+        val texels = ByteArray(n * n * n * 3)
+        var o = 0
+        for (b in 0 until n) for (g in 0 until n) for (r in 0 until n) {
+            val v = (r.toFloat() / (n - 1))
+            texels[o++] = (v * 255).toInt().coerceIn(0, 255).toByte()
+            texels[o++] = (g.toFloat() / (n - 1) * 255).toInt().coerceIn(0, 255).toByte()
+            texels[o++] = (b.toFloat() / (n - 1) * 255).toInt().coerceIn(0, 255).toByte()
+        }
+        val t = IntArray(1)
+        GLES20.glGenTextures(1, t, 0)
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_3D, t[0])
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_WRAP_R, GLES20.GL_CLAMP_TO_EDGE)
+        GLES30.glTexImage3D(
+            GLES30.GL_TEXTURE_3D, 0, GLES20.GL_RGB, n, n, n, 0,
+            GLES20.GL_RGB, GLES20.GL_UNSIGNED_BYTE,
+            java.nio.ByteBuffer.wrap(texels),
+        )
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+        return t[0]
+    }
+
+    /**
+     * F10-r3K: muestrea la LUT 3D sobre [src]. Fijamos el uniform de la LUT en
+     * la unidad 1 y dejamos el programa preparado; el material se enlaza en
+     * [renderLut]. Devuelve el [LUT_TEXEL]-dia si el flag esta OFF (identidad).
+     */
+    private fun runLut(src: Int): Int {
+        if (!lut3dEnabled || lutTexture == 0) return src
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, lutFbo)
+        GLES20.glViewport(0, 0, width, height)
+        GLES20.glUseProgram(lutProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, src); GLES20.glUniform1i(uLutScene, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1); GLES20.glBindTexture(GLES30.GL_TEXTURE_3D, lutTexture)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(lutProgram, "uLut"), 1)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(lutProgram, "uN"), Lut3d.N.toFloat())
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        return lutTex
+    }
+
+    /** F10-r3L: DOF radial aproximado (desenfoque por distancia al centro). */
+    private fun runDof(src: Int): Int {
+        if (!dofEnabled) return src
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, dofFbo)
+        GLES20.glViewport(0, 0, width, height)
+        GLES20.glUseProgram(dofProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, src); GLES20.glUniform1i(uDofScene, 0)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(dofProgram, "uTexelX"), 1f / width)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(dofProgram, "uTexelY"), 1f / height)
+        GLES20.glUniform2fv(uDofTaps, 8, dofTaps, 0)
+        GLES20.glUniform1f(uDofStrength, dofStrength)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        return dofTex
+    }
+
+    /**
+     * F10-r3J: mezcla temporal (TAA) de [src] con el historial, sin
+     * reproyeccion. Devuelve la textura a presentar. Con reset/historial
+     * sucio el historial se toma = actual (identidad).
+     */
+    private fun runTaa(src: Int): Int {
+        if (!taaEnabled) return src
+        val prev = taaHistoryTex[taaCur]
+        val next = (taaCur + 1) % 2
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, taaHistoryFbo[next])
+        GLES20.glViewport(0, 0, width, height)
+        GLES20.glUseProgram(taaProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, src); GLES20.glUniform1i(uTaaCurrent, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        if (taaHistoryDirty || prev == 0) {
+            // identidad: history = current (sin mezcla).
+            GLES20.glUniform1f(uTaaAlpha, 0f)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, src)
+        } else {
+            GLES20.glUniform1f(uTaaAlpha, taaAlpha)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, prev)
+        }
+        GLES20.glUniform1i(uTaaPrev, 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        taaHistoryDirty = false
+        taaCur = next
+        return taaHistoryTex[next]
+    }
+
     fun release() {
         if (bloomTexA != 0) GLES20.glDeleteTextures(1, intArrayOf(bloomTexA), 0)
         if (bloomTexB != 0) GLES20.glDeleteTextures(1, intArrayOf(bloomTexB), 0)
         if (ldrTex != 0) GLES20.glDeleteTextures(1, intArrayOf(ldrTex), 0)
         if (gradeTex != 0) GLES20.glDeleteTextures(1, intArrayOf(gradeTex), 0)
         if (mipCombineTex != 0) GLES20.glDeleteTextures(1, intArrayOf(mipCombineTex), 0)
+        if (presentTex != 0) GLES20.glDeleteTextures(1, intArrayOf(presentTex), 0)
+        if (lutTex != 0) GLES20.glDeleteTextures(1, intArrayOf(lutTex), 0)
+        if (dofTex != 0) GLES20.glDeleteTextures(1, intArrayOf(dofTex), 0)
+        if (lutTexture != 0) GLES20.glDeleteTextures(1, intArrayOf(lutTexture), 0)
+        for (i in 0 until 2) if (taaHistoryTex[i] != 0) GLES20.glDeleteTextures(1, intArrayOf(taaHistoryTex[i]), 0)
         for (i in 0 until MIP_LEVELS) {
             if (mipTexA[i] != 0) GLES20.glDeleteTextures(1, intArrayOf(mipTexA[i]), 0)
             if (mipTexB[i] != 0) GLES20.glDeleteTextures(1, intArrayOf(mipTexB[i]), 0)
@@ -439,6 +648,10 @@ class PostProcessChain(
         if (ldrFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(ldrFbo), 0)
         if (gradeFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(gradeFbo), 0)
         if (mipCombineFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(mipCombineFbo), 0)
+        if (presentFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(presentFbo), 0)
+        if (lutFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(lutFbo), 0)
+        if (dofFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(dofFbo), 0)
+        for (i in 0 until 2) if (taaHistoryFbo[i] != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(taaHistoryFbo[i]), 0)
         if (quadVbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
         if (quadVao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(quadVao), 0)
         if (thresholdProgram != 0) GLES20.glDeleteProgram(thresholdProgram)
@@ -448,16 +661,27 @@ class PostProcessChain(
         if (godRaysProgram != 0) GLES20.glDeleteProgram(godRaysProgram)
         if (gradeProgram != 0) GLES20.glDeleteProgram(gradeProgram)
         if (mipCombineProgram != 0) GLES20.glDeleteProgram(mipCombineProgram)
+        if (dofProgram != 0) GLES20.glDeleteProgram(dofProgram)
+        if (lutProgram != 0) GLES20.glDeleteProgram(lutProgram)
+        if (taaProgram != 0) GLES20.glDeleteProgram(taaProgram)
         bloomTexA = 0
         bloomTexB = 0
         ldrTex = 0
         gradeTex = 0
         mipCombineTex = 0
+        presentTex = 0
+        lutTex = 0
+        dofTex = 0
+        lutTexture = 0
         bloomFboA = 0
         bloomFboB = 0
         ldrFbo = 0
         gradeFbo = 0
         mipCombineFbo = 0
+        presentFbo = 0
+        lutFbo = 0
+        dofFbo = 0
+        for (i in 0 until 2) { taaHistoryTex[i] = 0; taaHistoryFbo[i] = 0 }
         for (i in 0 until MIP_LEVELS) { mipTexA[i] = 0; mipTexB[i] = 0; mipA[i] = 0; mipB[i] = 0 }
         quadVbo = 0
         quadVao = 0
@@ -468,11 +692,73 @@ class PostProcessChain(
         godRaysProgram = 0
         gradeProgram = 0
         mipCombineProgram = 0
+        dofProgram = 0
+        lutProgram = 0
+        taaProgram = 0
         ready = false
     }
 
     private companion object {
         private const val MIP_LEVELS = 3
+
+        private const val TAA_FRAGMENT = """
+precision mediump float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uCurrent;
+uniform sampler2D uPrev;
+uniform float uAlpha; // peso del frame actual (0 => identidad)
+void main() {
+    vec3 cur = texture(uCurrent, vUv).rgb;
+    vec3 prev = texture(uPrev, vUv).rgb;
+    fragColor = vec4(mix(prev, cur, uAlpha), 1.0);
+}
+"""
+
+        private const val LUT_FRAGMENT = """
+precision mediump float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uScene;
+uniform sampler3D uLut;
+uniform float uN; // tamano de la LUT por eje
+float texelOf(float c) {
+    float t = clamp(c, 0.0, 1.0);
+    return (t * (uN - 1.0) + 0.5) / uN;
+}
+void main() {
+    vec3 col = texture(uScene, vUv).rgb;
+    vec3 coord = vec3(texelOf(col.r), texelOf(col.g), texelOf(col.b));
+    fragColor = vec4(texture(uLut, coord).rgb, 1.0);
+}
+"""
+
+        private const val DOF_FRAGMENT = """
+precision mediump float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uScene;
+uniform float uTexelX;
+uniform float uTexelY;
+uniform float uStrength;
+uniform vec2 uTaps[8];
+void main() {
+    vec3 cols[8];
+    vec3 base = texture(uScene, vUv).rgb;
+    float acc = 1.0;
+    vec3 sum = base;
+    for (int i = 0; i < 8; i++) {
+        vec2 off = uTaps[i] * vec2(uTexelX, uTexelY);
+        sum += texture(uScene, vUv + off).rgb;
+        acc += 1.0;
+    }
+    // Desenfoque radial: mas blur en los bordes (distancia al centro).
+    float dist = length(vUv - vec2(0.5)) * 2.0;
+    float focus = 1.0 - uStrength * clamp(dist, 0.0, 1.0);
+    vec3 blurred = sum / acc;
+    fragColor = vec4(mix(blurred, base, focus), 1.0);
+}
+"""
 
         private const val MIP_COMBINE_FRAGMENT = """
 precision mediump float;
