@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.valledemena.ionosphere.core.LayerStatus
 import com.valledemena.ionosphere.core.MenuGroup
+import com.valledemena.ionosphere.core.HfCircuitMath
 import com.valledemena.ionosphere.data.model.DstData
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.model.SpaceWeatherData
@@ -247,6 +248,10 @@ private fun MenuSections(
         MenuGroup.Group.POST to {
             GradeSection(gradeOn, onGradeToggle, gradeVignette, gradeGrain, gradeCa, onGradeVignette, onGradeGrain, onGradeCa)
         },
+        MenuGroup.Group.RADIO to {
+            // F9: matriz de bandas del circuito HF (LUF/MUF desde HudStore).
+            CircuitHfSection(store = store)
+        },
         MenuGroup.Group.PANELS to {
             ParkerSection(parkerOn, onParkerToggle)
             PanelToggleSection("voyager", voyagerOn, onVoyagerToggle)
@@ -307,6 +312,71 @@ private fun LayerStatusLine(label: String, on: Boolean, hasData: Boolean) {
 private fun DataStatusLine(hasData: Boolean) {
     if (!hasData) {
         Text("· sin datos", color = SLATE, fontSize = 10.sp)
+    }
+}
+
+/** Titulo del circuito F9. */
+private fun circuitTitle(
+    luf: Double, muf: Double, esLimit: Double,
+): String {
+    val lufS = if (luf.isFinite()) "%.1f".format(luf) else "--"
+    val mufS = if (muf.isFinite()) "%.1f".format(muf) else "--"
+    return "LUF $lufS / MUF $mufS MHz"
+}
+
+/**
+ * F9: matriz de bandas del circuito HF. Usa `HfCircuitMath.bandMatrix(luf, muf,
+ * esLimit)` con los valores del circuito que viven en HudStore; si no hay LUF
+ * o MUF (NaN) muestra 'sin datos' por fila (nunca verde inventado).
+ */
+@Composable
+private fun CircuitHfSection(store: HudStore) {
+    val luf = store.hfCircuitLufMHz()
+    val muf = store.hfCircuitMufMHz()
+    val esLimit = store.hfCircuitEsLimitMHz()
+
+    Text(
+        text = circuitTitle(luf, muf, esLimit),
+        color = Color.White,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+    if (!luf.isFinite() || !muf.isFinite()) {
+        // Sin dato del circuito: cada fila 'sin datos', nunca verde.
+        HfCircuitMath.bands.forEach { band ->
+            CircuitBandRow(band.name, band.freqMHz, state = null)
+        }
+        return
+    }
+    val rows = try {
+        HfCircuitMath.bandMatrix(luf, muf, esLimit)
+    } catch (_: Throwable) {
+        emptyList()
+    }
+    if (rows.isEmpty()) {
+        HfCircuitMath.bands.forEach { band -> CircuitBandRow(band.name, band.freqMHz, state = null) }
+        return
+    }
+    rows.forEach { (band, state) ->
+        CircuitBandRow(band.name, band.freqMHz, state)
+    }
+}
+
+@Composable
+private fun CircuitBandRow(name: String, mhz: Double, state: HfCircuitMath.BandState?) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+    ) {
+        Text(name, color = SLATE, fontSize = 11.sp, modifier = Modifier.width(64.dp))
+        Text("%.4f".format(mhz), color = SLATE, fontSize = 11.sp, modifier = Modifier.width(64.dp))
+        val (text, color) = when (state) {
+            HfCircuitMath.BandState.OPEN -> "abierta" to Color(0xFF34D399)
+            HfCircuitMath.BandState.MARGINAL -> "marginal" to Color(0xFFFDE047)
+            HfCircuitMath.BandState.CLOSED -> "cerrada" to Color(0xFFF87171)
+            null -> "sin datos" to SLATE
+        }
+        Text(text, color = color, fontSize = 11.sp, modifier = Modifier.weight(1f))
     }
 }
 

@@ -36,8 +36,8 @@ internal class HfTraceRenderer {
         val rxLon: Double,
         val hVirtualKm: Double,
         val freqMHz: Float,
-        val foF2MHz: Double,
-        val hmF2Km: Double,
+        val hopFoF2: FloatArray,
+        val hopHmF2: FloatArray,
         val lufMHz: Double,
         val apexExag: Float,
     )
@@ -88,24 +88,23 @@ internal class HfTraceRenderer {
         if (!opacity.isFinite()) return
         if (!finite(params)) return
 
-        // Aproximacion declarada (paridad F6a): hopFoF2/hopHmF2 rellenos con
-        // el valor unico (no hay grid de ionosonda en esta capa). El numero de
-        // saltos sale del Layout puro (nunca se inventa aqui).
+        // Per-hop foF2/hmF2 (F9): se pasan tal cual a buildTrace. El numero de
+        // saltos sale del Layout puro (nunca se inventa aqui); si las arrays no
+        // coinciden en tamano con nHops, buildTrace maneja indices fuera de
+        // rango (MUF 0 = cerrado). Sin arrays validos no se dibuja.
         val distKm = HfTraceGeometry.greatCircleKm(
             params.txLat, params.txLon, params.rxLat, params.rxLon)
         if (!(distKm >= 1.0)) return
         val layout = HfTraceGeometry.hopLayout(distKm, params.hVirtualKm)
         if (layout.nHops <= 0) return
-        val hopFoF2 = FloatArray(layout.nHops) { params.foF2MHz.toFloat() }
-        val hopHmF2 = FloatArray(layout.nHops) { params.hmF2Km.toFloat() }
 
         val geometry = HfTraceGeometry.buildTrace(
             params.txLat, params.txLon,
             params.rxLat, params.rxLon,
             params.hVirtualKm,
             params.freqMHz,
-            hopFoF2,
-            hopHmF2,
+            params.hopFoF2,
+            params.hopHmF2,
             params.lufMHz,
             params.apexExag,
         )
@@ -169,8 +168,9 @@ internal class HfTraceRenderer {
         p.txLat.isFinite() && p.txLon.isFinite() &&
             p.rxLat.isFinite() && p.rxLon.isFinite() &&
             p.hVirtualKm.isFinite() && p.freqMHz.isFinite() &&
-            p.foF2MHz.isFinite() && p.hmF2Km.isFinite() &&
-            p.lufMHz.isFinite() && p.apexExag.isFinite()
+            p.lufMHz.isFinite() && p.apexExag.isFinite() &&
+            p.hopFoF2.isNotEmpty() && p.hopHmF2.isNotEmpty() &&
+            allFinite(p.hopFoF2) && allFinite(p.hopHmF2)
 
     private fun upload(geometry: FloatArray) {
         count = geometry.size / 6

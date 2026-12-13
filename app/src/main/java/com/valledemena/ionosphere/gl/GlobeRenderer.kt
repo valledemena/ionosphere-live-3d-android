@@ -220,8 +220,9 @@ class GlobeRenderer(
     @Volatile private var hfTraceRxLon = Double.NaN
     @Volatile private var hfTraceHVirtualKm = Double.NaN
     @Volatile private var hfTraceFreqMHz = Float.NaN
-    @Volatile private var hfTraceFoF2MHz = Double.NaN
-    @Volatile private var hfTraceHmF2Km = Double.NaN
+    // F9: foF2/hmF2 POR SALTO (no un unico valor). Sin arrays validos no dibuja.
+    @Volatile private var hfTraceHopFoF2: FloatArray? = null
+    @Volatile private var hfTraceHopHmF2: FloatArray? = null
     @Volatile private var hfTraceLufMHz = Double.NaN
     @Volatile private var hfTraceApexExag = 1.0f
     private var hfTraceOpacity = 1.0f
@@ -728,6 +729,10 @@ class GlobeRenderer(
         ) {
             return
         }
+        // F9: sin arrays validos por salto no se dibuja.
+        val hopFoF2 = hfTraceHopFoF2
+        val hopHmF2 = hfTraceHopHmF2
+        if (hopFoF2 == null || hopHmF2 == null || hopFoF2.isEmpty() || hopHmF2.isEmpty()) return
         val p = HfTraceRenderer.TraceParams(
             txLat = hfTraceTxLat,
             txLon = hfTraceTxLon,
@@ -735,8 +740,8 @@ class GlobeRenderer(
             rxLon = hfTraceRxLon,
             hVirtualKm = hfTraceHVirtualKm,
             freqMHz = hfTraceFreqMHz,
-            foF2MHz = hfTraceFoF2MHz,
-            hmF2Km = hfTraceHmF2Km,
+            hopFoF2 = hopFoF2,
+            hopHmF2 = hopHmF2,
             lufMHz = hfTraceLufMHz,
             apexExag = hfTraceApexExag,
         )
@@ -1267,7 +1272,40 @@ class GlobeRenderer(
     /**
      * F6a: alimenta el circuito HF. Si `tx`/`rx` son finitos (hay estaciones)
      * la capa puede dibujar; parametros no finitos => no dibuja (no se inventa
-     * ruta HF). El renderer rellena hopFoF2/hopHmF2 con el valor unico.
+     * ruta HF). El renderer pasa hopFoF2/hopHmF2 tal cual a buildTrace.
+     */
+    fun setHfTraceParams(
+        txLat: Double, txLon: Double,
+        rxLat: Double, rxLon: Double,
+        hVirtualKm: Double,
+        freqMHz: Float,
+        hopFoF2: FloatArray,
+        hopHmF2: FloatArray,
+        lufMHz: Double,
+        apexExag: Float,
+    ) {
+        hfTraceTxLat = txLat
+        hfTraceTxLon = txLon
+        hfTraceRxLat = rxLat
+        hfTraceRxLon = rxLon
+        hfTraceHVirtualKm = hVirtualKm
+        hfTraceFreqMHz = freqMHz
+        hfTraceHopFoF2 = hopFoF2
+        hfTraceHopHmF2 = hopHmF2
+        hfTraceLufMHz = lufMHz
+        hfTraceApexExag = apexExag
+        // Solo se marca valido cuando ambos extremos Y las arrays por salto
+        // son validas (no vacias).
+        hfTraceValid = txLat.isFinite() && txLon.isFinite() &&
+            rxLat.isFinite() && rxLon.isFinite() &&
+            hopFoF2.isNotEmpty() && hopHmF2.isNotEmpty()
+        requestFrame()
+    }
+
+    /**
+     * F6a (legado): variante con un unico foF2/hmF2 (un salto). Se mantiene
+     * para no romper usuarios del API hasta que IMPLEMENTADOR pase las arrays
+     * por salto; internamente rellena arrays de un elemento.
      */
     fun setHfTraceParams(
         txLat: Double, txLon: Double,
@@ -1279,20 +1317,11 @@ class GlobeRenderer(
         lufMHz: Double,
         apexExag: Float,
     ) {
-        hfTraceTxLat = txLat
-        hfTraceTxLon = txLon
-        hfTraceRxLat = rxLat
-        hfTraceRxLon = rxLon
-        hfTraceHVirtualKm = hVirtualKm
-        hfTraceFreqMHz = freqMHz
-        hfTraceFoF2MHz = foF2MHz
-        hfTraceHmF2Km = hmF2Km
-        hfTraceLufMHz = lufMHz
-        hfTraceApexExag = apexExag
-        // Solo se marca valido cuando ambos extremos son finitos.
-        hfTraceValid = txLat.isFinite() && txLon.isFinite() &&
-            rxLat.isFinite() && rxLon.isFinite()
-        requestFrame()
+        setHfTraceParams(
+            txLat, txLon, rxLat, rxLon, hVirtualKm, freqMHz,
+            floatArrayOf(foF2MHz.toFloat()), floatArrayOf(hmF2Km.toFloat()),
+            lufMHz, apexExag,
+        )
     }
 
     /** F6a: libera la capa. Idempotente sin GL si ya estaba liberada. */

@@ -146,7 +146,25 @@ class GlobeSurfaceView @JvmOverloads constructor(
         renderer.setShowHfTrace(show)
     }
 
-    /** F6a: circuito HF (TX/RX, frecuencia y modelo ionosferico del par). */
+    /** F9: circuito HF con foF2/hmF2 POR SALTO (F9) y LUF del circuito. */
+    @Suppress("LongParameterList")
+    fun setHfTraceParams(
+        txLat: Double, txLon: Double,
+        rxLat: Double, rxLon: Double,
+        hVirtualKm: Double,
+        freqMHz: Float,
+        hopFoF2: FloatArray,
+        hopHmF2: FloatArray,
+        lufMHz: Double,
+        apexExag: Float,
+    ) {
+        renderer.setHfTraceParams(
+            txLat, txLon, rxLat, rxLon, hVirtualKm, freqMHz,
+            hopFoF2, hopHmF2, lufMHz, apexExag,
+        )
+    }
+
+    /** F6a (legado): un unico foF2/hmF2 para todos los saltos. */
     @Suppress("LongParameterList")
     fun setHfTraceParams(
         txLat: Double, txLon: Double,

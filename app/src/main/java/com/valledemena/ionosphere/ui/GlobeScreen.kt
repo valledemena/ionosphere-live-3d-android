@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.valledemena.ionosphere.core.AuroraGeometry
 import com.valledemena.ionosphere.core.HfTraceGeometry
+import com.valledemena.ionosphere.core.HfCircuitMath
 import com.valledemena.ionosphere.core.SatelliteGeometry
 import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.core.ReplaySettings
@@ -352,10 +353,41 @@ fun GlobeScreen(
             )
             return@LaunchedEffect
         }
-        val fo = ((tx.foF2 ?: 0.0) + (rx.foF2 ?: 0.0)) / 2.0
         val hm = ((tx.hmF2 ?: 0.0) + (rx.hmF2 ?: 0.0)) / 2.0
+        // F9: muestreo POR SALTO desde las estaciones (IDW) y LUF/MUF del circuito.
+        val stations = withData.map {
+            HfCircuitMath.Station(it.lat, it.lon, it.foF2 ?: 0.0, it.hmF2 ?: 0.0, it.stale)
+        }
+        val distKm = HfTraceGeometry.greatCircleKm(tx.lat, tx.lon, rx.lat, rx.lon)
+        val layout = HfTraceGeometry.hopLayout(distKm, hm)
+        val hops = HfCircuitMath.hopSamples(stations, tx.lat, tx.lon, rx.lat, rx.lon, layout.nHops)
+        val hopFo = FloatArray(hops.size) { hops[it].foF2MHz.toFloat() }
+        val hopHm = FloatArray(hops.size) { hops[it].hmF2MHz.toFloat() }
+        // MUF del circuito = peor salto (minimo).
+        var mufMHz = Double.MAX_VALUE
+        for (k in hops.indices) {
+            val m = HfTraceGeometry.secantMuf(hops[k].foF2MHz, layout.hopKm, hops[k].hmF2MHz)
+            if (m < mufMHz) mufMHz = m
+        }
+        if (hops.isEmpty() || !mufMHz.isFinite()) mufMHz = 0.0
+        // LUF aproximada (declarada): cenit solar en el punto medio del circuito.
+        val mid = HfTraceGeometry.arcPoint(tx.lat, tx.lon, rx.lat, rx.lon, 0.5)
+        val sunDir = SolarPosition.directionAt(solarEpochMs ?: nowMs)
+        val upLat = mid[0] * Math.PI / 180.0
+        val upLon = mid[1] * Math.PI / 180.0
+        val cosChi = sunDir[0] * Math.cos(upLat) * Math.cos(upLon) +
+            sunDir[1] * Math.sin(upLat) +
+            sunDir[2] * Math.cos(upLat) * Math.sin(upLon)
+        val swData = when (val o = hudStore?.kp()?.outcome) {
+            is Outcome.Live -> o.value
+            is Outcome.Cached -> o.value
+            else -> null
+        }
+        val kp = swData?.kp?.now ?: 0.0
+        val lufMHz = HfCircuitMath.lufMHz(cosChi, kp)
+        hudStore?.setHfCircuit(lufMHz, mufMHz, 0.0)   // Es: sin foEs => n/d
         surfaceView.setHfTraceParams(
-            tx.lat, tx.lon, rx.lat, rx.lon, hm, 14f, fo, hm, 0.0, 1f,
+            tx.lat, tx.lon, rx.lat, rx.lon, hm, 14f, hopFo, hopHm, lufMHz, 1f,
         )
     }
 

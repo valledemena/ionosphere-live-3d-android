@@ -272,6 +272,22 @@ class HudStore internal constructor(
         return floatArrayOf(gradeVignette, gradeGrain, gradeCa)
     }
 
+    // ---- F9: estado del circuito HF (LUF / MUF / esLimit) para la matriz de
+    // bandas del HUD. Lo rellena el propietario (GlobeScreen) vía setHfCircuit.
+    @Volatile private var hfCircuitLufMHz = Double.NaN
+    @Volatile private var hfCircuitMufMHz = Double.NaN
+    @Volatile private var hfCircuitEsLimitMHz = 0.0
+
+    fun setHfCircuit(lufMHz: Double, mufMHz: Double, esLimitMHz: Double) {
+        hfCircuitLufMHz = lufMHz
+        hfCircuitMufMHz = mufMHz
+        hfCircuitEsLimitMHz = esLimitMHz
+    }
+
+    fun hfCircuitLufMHz(): Double = hfCircuitLufMHz
+    fun hfCircuitMufMHz(): Double = hfCircuitMufMHz
+    fun hfCircuitEsLimitMHz(): Double = hfCircuitEsLimitMHz
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()
