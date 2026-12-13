@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.valledemena.ionosphere.core.AuroraGeometry
 import com.valledemena.ionosphere.core.HfTraceGeometry
 import com.valledemena.ionosphere.core.HfCircuitMath
+import com.valledemena.ionosphere.core.L1Delay
 import com.valledemena.ionosphere.core.SatelliteGeometry
 import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.core.ReplaySettings
@@ -39,6 +40,7 @@ import com.valledemena.ionosphere.data.net.OkHttpHttpClient
 import com.valledemena.ionosphere.data.net.InMemoryCache
 import com.valledemena.ionosphere.data.source.VoyagerAdapter
 import com.valledemena.ionosphere.data.source.SdoImageAdapter
+import com.valledemena.ionosphere.data.source.SolImageAdapter
 import com.valledemena.ionosphere.gl.GlobeSurfaceView
 import com.valledemena.ionosphere.render.SLICE_VISIBLE_DEFAULT
 import com.valledemena.ionosphere.render.SliceEndpoints
@@ -145,6 +147,10 @@ fun GlobeScreen(
     val solarCtx = LocalContext.current
     val solarImageAdapter = remember(solarCtx) {
         SdoImageAdapter(cacheDir = java.io.File(solarCtx.cacheDir, "sdo"))
+    }
+    // F10 ronda 2: LASCO C2 + D-RAP (mismo patron de cache en disco).
+    val solImageAdapter = remember(solarCtx) {
+        SolImageAdapter(cacheDir = java.io.File(solarCtx.cacheDir, "sol"))
     }
     var sliceOn by remember { mutableStateOf(SLICE_VISIBLE_DEFAULT) }
     var sliceStatus by remember { mutableStateOf(SliceStatus(null, null, 0f, false)) }
@@ -419,6 +425,8 @@ fun GlobeScreen(
                     wind.density.toFloat(),
                     wind.bz.toFloat(),
                 )
+                // Lo medido en L1 tarda en llegar a la Tierra: edad honesta.
+                hudStore?.setWindArrivalDelayMin(L1Delay.travelSec(wind.speed) / 60.0)
             }
             delay(2_000L)
         }
@@ -828,6 +836,8 @@ fun GlobeScreen(
         if (solarImagePanel) {
             SolarImagePanel(
                 adapter = solarImageAdapter,
+                solAdapter = solImageAdapter,
+                store = hudStore,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = 10.dp),

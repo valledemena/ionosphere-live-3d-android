@@ -17,10 +17,11 @@ import kotlin.math.sqrt
  * `src/Data/TleAdapter.cpp`, `src/Data/OrbitProp.cpp/.h` y
  * `src/Ionosphere/SatellitesLayer.cpp` del desktop.
  *
- * MODELO DECLARADO: elementos MEDIOS del TLE + **Kepler de 2 cuerpos** (sin
- * arrastre, sin terminos periodicos cortos, sin resonancia, sin SGP4/SDP4 ni
- * J2 secular en esta pieza). Es "visual-grade": sirve para dibujar el enjambre,
- * no para tracking. El error crece con la edad del TLE.
+ * MODELO DECLARADO: elementos MEDIOS del TLE + **Kepler de 2 cuerpos** con
+ * **deriva secular J2** de RAAN y argumento del perigeo (la anomalia media
+ * sigue siendo 2 cuerpos: sin arrastre, sin terminos periodicos cortos, sin
+ * resonancia, sin SGP4/SDP4). Es "visual-grade": sirve para dibujar el
+ * enjambre, no para tracking. El error crece con la edad del TLE.
  *
  * EPOCA: YYDDD.DDDDDDDD con el pivote estandar (YY 57-99 -> 19YY, 00-56 ->
  * 20YY), convertida a segundos UTC Unix.
@@ -55,6 +56,7 @@ object SatelliteGeometry {
     private const val MU = 398600.4418          // km3/s2
     private const val EARTH_RADIUS_KM = 6378.137 // WGS84 (TLE/geodetica)
     private const val ENGINE_RADIUS_KM = 6371.0  // 1 unidad = 1 R_E
+    private const val J2 = 1.08262668e-3         // aplanamiento terrestre (J2)
     private const val TLE_LINE_LEN = 69
     private const val SECONDS_PER_DAY = 86400.0
 
@@ -138,9 +140,10 @@ object SatelliteGeometry {
 
     /**
      * Propaga un TLE al instante [utcMs] (ms UTC Unix) con Kepler de 2 cuerpos
-     * DECLARADO: `n = mm*2pi/86400`, `a = cbrt(mu/n^2)`,
-     * `M = M0 + n*dt`, Newton acotado para E, posicion perifocal rotada por
-     * (RAAN, argp, i), TEME -> ECEF por GMST y ECEF -> geodetica WGS84.
+     * en la anomalia media y deriva secular J2 de RAAN y argumento del perigeo
+     * DECLARADAS: `n = mm*2pi/86400`, `a = cbrt(mu/n^2)`, `M = M0 + n*dt`,
+     * Newton acotado para E, posicion perifocal rotada por (RAAN, argp, i),
+     * TEME -> ECEF por GMST y ECEF -> geodetica WGS84.
      *
      * Si el TLE no parsea o algo no es finito -> `SatState(..., valid=false)`
      * con ceros declarados (nunca NaN).
@@ -163,6 +166,18 @@ object SatelliteGeometry {
         val a = cbrt(MU / (n * n))
         if (!(a > 0.0) || !a.isFinite()) return SatState(tle.name, 0.0, 0.0, 0.0, false)
 
+        // Deriva secular J2 (formulas clasicas, mimo el modelo 2 cuerpos de M):
+        //   p = a(1-e^2);  k = 1.5*J2*(Re/p)^2*n
+        //   dRAAN/dt = -k*cos(i);  dargp/dt = k*(2 - 2.5*sin^2 i)
+        val p = a * (1.0 - e * e)
+        val k2 = if (p > 0.0) {
+            1.5 * J2 * (EARTH_RADIUS_KM / p) * (EARTH_RADIUS_KM / p) * n
+        } else {
+            0.0
+        }
+        val raanDot = -k2 * cosi
+        val argpDot = k2 * (2.0 - 2.5 * sini * sini)
+
         val dt = utc - el.epochUtc
         val ma = el.meanAnomDeg * DEG + n * dt
         val eccAnom = solveKepler(ma, e) ?: return SatState(tle.name, 0.0, 0.0, 0.0, false)
@@ -174,8 +189,8 @@ object SatelliteGeometry {
         val xp = r * cos(nu)
         val yp = r * sin(nu)
 
-        val raan = el.raanDeg * DEG
-        val argp = el.argpDeg * DEG
+        val raan = el.raanDeg * DEG + raanDot * dt
+        val argp = el.argpDeg * DEG + argpDot * dt
         val cr = cos(raan)
         val sr = sin(raan)
         val ca = cos(argp)

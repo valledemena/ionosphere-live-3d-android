@@ -135,6 +135,14 @@ class HudStore internal constructor(
     // la superficie lo propaga al renderer.
     @Volatile private var solarWind3dEnabled = false
 
+    // F10 ronda 2: retardo L1->Tierra del viento (min). Lo calcula GlobeScreen
+    // con L1Delay y el HUD lo muestra: el dato medido en L1 llega ~1 h despues.
+    private var windArrivalDelayMin = 0.0
+    fun setWindArrivalDelayMin(min: Double) {
+        windArrivalDelayMin = if (min.isFinite() && min >= 0.0) min else 0.0
+    }
+    fun windArrivalDelayMin(): Double = windArrivalDelayMin
+
     fun setSolarWind3dEnabled(show: Boolean) {
         solarWind3dEnabled = show
     }
@@ -259,6 +267,24 @@ class HudStore internal constructor(
     }
 
     fun isSolarImagePanelEnabled(): Boolean = solarImagePanelEnabled
+
+    // F10-r2G: marcadores de regiones activas sobre el disco SDO, OFF.
+    @Volatile private var sunRegionsEnabled = false
+
+    fun setSunRegionsEnabled(enabled: Boolean) {
+        sunRegionsEnabled = enabled
+    }
+
+    fun isSunRegionsEnabled(): Boolean = sunRegionsEnabled
+
+    // F10-r2H: productos LASCO C2 y D-RAP en el panel solar, OFF.
+    @Volatile private var lascoDrapEnabled = false
+
+    fun setLascoDrapEnabled(enabled: Boolean) {
+        lascoDrapEnabled = enabled
+    }
+
+    fun isLascoDrapEnabled(): Boolean = lascoDrapEnabled
 
     // ---- F8: estado del menu lateral (drawer) ----
     // Abierto/cerrado persistido como el resto de flags; colapso por seccion

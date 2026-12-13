@@ -115,6 +115,10 @@ fun HudPanel(
     onGeoOverlayToggle: (Boolean) -> Unit = {},
     bloomMipsEnabled: Boolean = false,
     onBloomMipsToggle: (Boolean) -> Unit = {},
+    sunRegionsEnabled: Boolean = false,
+    onSunRegionsToggle: (Boolean) -> Unit = {},
+    lascoDrapEnabled: Boolean = false,
+    onLascoDrapToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -189,6 +193,8 @@ fun HudPanel(
                         voyagerOn = voyagerPanelEnabled, onVoyagerToggle = onVoyagerPanelToggle,
                         geoOn = geoPanelEnabled, onGeoToggle = onGeoPanelToggle,
                         solarImgOn = solarImagePanelEnabled, onSolarImgToggle = onSolarImagePanelToggle,
+                        sunRegionsOn = sunRegionsEnabled, onSunRegionsToggle = onSunRegionsToggle,
+                        lascoDrapOn = lascoDrapEnabled, onLascoDrapToggle = onLascoDrapToggle,
                     )
                 }
             }
@@ -227,6 +233,8 @@ private fun MenuSections(
     voyagerOn: Boolean, onVoyagerToggle: (Boolean) -> Unit,
     geoOn: Boolean, onGeoToggle: (Boolean) -> Unit,
     solarImgOn: Boolean, onSolarImgToggle: (Boolean) -> Unit,
+    sunRegionsOn: Boolean, onSunRegionsToggle: (Boolean) -> Unit,
+    lascoDrapOn: Boolean, onLascoDrapToggle: (Boolean) -> Unit,
 ) {
     // Contenido por grupo (puede estar vacio si MenuGroup no lo expone).
     val content: Map<MenuGroup.Group, @Composable () -> Unit> = mapOf(
@@ -249,7 +257,7 @@ private fun MenuSections(
             LayerStatusLine("magnetos", magOn, hasData = false)
             MagnetosphereSection(magOn, onMagToggle)
             LayerStatusLine("viento", swOn, hasData = false)
-            SolarWindSection(swOn, onSwToggle)
+            SolarWindSection(swOn, onSwToggle, store.windArrivalDelayMin())
             LayerStatusLine("ruta HF", hfOn, hasData = false)
             HfTraceSection(hfOn, onHfToggle)
             LayerStatusLine("sats", satOn, store.tle() != null)
@@ -274,6 +282,8 @@ private fun MenuSections(
             PanelToggleSection("voyager", voyagerOn, onVoyagerToggle)
             PanelToggleSection("geospace", geoOn, onGeoToggle)
             PanelToggleSection("solar img", solarImgOn, onSolarImgToggle)
+            PanelToggleSection("sun regions", sunRegionsOn, onSunRegionsToggle)
+            PanelToggleSection("lasco/drap", lascoDrapOn, onLascoDrapToggle)
         },
     )
     // Inserta tambien los grupos con solo items declarados sin contenido propio.
@@ -573,6 +583,7 @@ private fun MagnetosphereSection(
 private fun SolarWindSection(
     on: Boolean,
     onToggle: (Boolean) -> Unit,
+    arrivalMin: Double = 0.0,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -582,6 +593,13 @@ private fun SolarWindSection(
             modifier = Modifier.width(52.dp),
         )
         Switch(checked = on, onCheckedChange = onToggle)
+        if (arrivalMin > 0.0) {
+            Text(
+                text = "L1 +${arrivalMin.toInt()} min",
+                color = SLATE,
+                fontSize = 10.sp,
+            )
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.valledemena.ionosphere.data.source
 
+import com.valledemena.ionosphere.core.HostGate
 import com.valledemena.ionosphere.core.SatelliteGeometry
 import com.valledemena.ionosphere.core.SatelliteGeometry.Tle
 import com.valledemena.ionosphere.data.net.HttpClient
@@ -17,11 +18,6 @@ private const val SATELLITES_TTL_MS = 6L * 60 * 60 * 1000L // 6 h
 private const val CACHE_KEY = "satellites.tle"
 private const val MAX_CACHED_AGE_MS = 7L * 24 * 60 * 60 * 1000  // 7 dias
 
-/**
- * Backoff tras un no-200 de CelesTrak (misma idea que FetchGate del desktop:
- * no martillear al host). En memoria: se pierde al cerrar la app, declarado.
- */
-private const val HOST_BACKOFF_MS = 30L * 60 * 1000
 private const val SOURCE = "CelesTrak visual TLE"
 
 /**
@@ -44,7 +40,9 @@ class TleAdapter(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private var blockedUntilMs = Long.MIN_VALUE
+    // Puerta de host pura (F10 ronda 2): backoff exponencial 429/5xx y
+    // base persistente 403/404; en memoria (se pierde al cerrar, declarado).
+    private val hostGate = HostGate()
 
     suspend fun fetch(): Outcome<List<Tle>> {
         val now = clock()
@@ -53,7 +51,7 @@ class TleAdapter(
         cached?.let { if (!it.stale) return Outcome.Cached(it.tles, it.source, it.fetchedAtMs, false) }
 
         // Puerta de host: tras un fallo no se reintenta hasta el backoff.
-        if (now < blockedUntilMs) {
+        if (!hostGate.canFetch(now)) {
             return if (cached != null) {
                 Outcome.Cached(cached.tles, cached.source, cached.fetchedAtMs, true)
             } else {
@@ -61,7 +59,11 @@ class TleAdapter(
             }
         }
         val resp = runCatching { http.get(URL_TLE) }
-        val body = resp.getOrNull()?.let { if (it.ok) it.body else null }
+        val httpResult = resp.getOrNull()
+        val body = httpResult?.let { if (it.ok) it.body else null }
+        // La puerta clasifica el codigo HTTP (200/3xx resetea, 429/5xx crece,
+        // 403/404 base). Sin respuesta HTTP (excepcion) no cambia el estado.
+        if (httpResult != null) hostGate.onResult(httpResult.code, now)
 
         if (body != null) {
             val parsed = parseTles(body)
@@ -85,7 +87,6 @@ class TleAdapter(
         // = orbita erronea (antes se servia para siempre como stale).
         if (cached != null && now - cached.fetchedAtMs <= MAX_CACHED_AGE_MS)
             return Outcome.Cached(cached.tles, cached.source, cached.fetchedAtMs, true)
-        blockedUntilMs = now + HOST_BACKOFF_MS   // no-200/vacio: backoff
         val cause = resp.exceptionOrNull() ?: NullPointerException("CelesTrak body vacio o no-200")
         return Outcome.Failed(cause)
     }
