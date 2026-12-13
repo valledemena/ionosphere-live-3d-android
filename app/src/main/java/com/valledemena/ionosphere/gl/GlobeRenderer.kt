@@ -404,6 +404,11 @@ class GlobeRenderer(
         chain.init()
         postChain = if (chain.isReady()) chain else null
         if (postChain == null) chain.release()
+        // F8b: re-aplica el grade que el usuario tenia (la cadena nace neutra).
+        postChain?.let { c ->
+            c.setGradeEnabled(gradeEnabledMirror)
+            c.setGrade(gradeVignetteMirror, gradeGrainMirror, gradeCaMirror)
+        }
 
         val aspect = if (height == 0) 1f else width.toFloat() / height.toFloat()
         if (interactiveCamera) {
@@ -700,6 +705,8 @@ class GlobeRenderer(
         val layer = solarWind ?: return
         if (!solarWindSpeedKms.isFinite() || !solarWindDensityCm3.isFinite() || !solarWindBzNT.isFinite()) return
         val params = SolarWindGeometry.WindParams(solarWindSpeedKms, solarWindDensityCm3, solarWindBzNT)
+        // F8b: el flujo animado avanza con el reloj de pared en cada frame.
+        layer.setTime(System.nanoTime() / 1e9f)
         layer.draw(viewProjection, sunDir, params, solarWindOpacity)
     }
 
@@ -1347,13 +1354,25 @@ class GlobeRenderer(
      * F7: enciende/apaga el pase de grade (vigneta/grano/CA). OFF por defecto.
      * Estetico, no fisico; con parametros neutros no cambia la salida.
      */
+    // F8b (auditoria): el estado del grade vive tambien aqui. La cadena se
+    // recrea en cada onSurfaceChanged y sin espejo el efecto se perdia en
+    // silencio con el switch en ON.
+    private var gradeEnabledMirror = false
+    private var gradeVignetteMirror = 0f
+    private var gradeGrainMirror = 0f
+    private var gradeCaMirror = 0f
+
     fun setGradeEnabled(enabled: Boolean) {
+        gradeEnabledMirror = enabled
         postChain?.setGradeEnabled(enabled)
         requestFrame()
     }
 
     /** F7: parametros del grade (0..1), clamp en el pase. */
     fun setGrade(vignette: Float, grain: Float, ca: Float) {
+        gradeVignetteMirror = vignette
+        gradeGrainMirror = grain
+        gradeCaMirror = ca
         postChain?.setGrade(vignette, grain, ca)
         requestFrame()
     }
@@ -1361,6 +1380,7 @@ class GlobeRenderer(
     /** F7: reloj del grano (grano quieto no 'vive'). */
     fun setGradeTime(sec: Float) {
         postChain?.setGradeTime(sec)
+        requestFrame()   // el grano solo anima si alguien pide frames (WHEN_DIRTY)
     }
 
     private fun requestFrame() {

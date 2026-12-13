@@ -280,7 +280,7 @@ fun GlobeScreen(
             } else {
                 surfaceView.setWsprSpots(spots)
             }
-            delay(10_000L)
+            delay(1_000L)
         }
     }
 
@@ -322,7 +322,13 @@ fun GlobeScreen(
         val tx = withData.firstOrNull { it.code == selectedCode } ?: withData.first()
         val rx = withData.filter { it.code != tx.code }.maxByOrNull {
             HfTraceGeometry.greatCircleKm(tx.lat, tx.lon, it.lat, it.lon)
-        } ?: return@LaunchedEffect
+        } ?: run {
+            // Sin RX no se deja la ruta anterior: se limpia (auditoria F8).
+            surfaceView.setHfTraceParams(
+                Double.NaN, 0.0, Double.NaN, 0.0, 0.0, 14f, 0.0, 0.0, 0.0, 1f,
+            )
+            return@LaunchedEffect
+        }
         val fo = ((tx.foF2 ?: 0.0) + (rx.foF2 ?: 0.0)) / 2.0
         val hm = ((tx.hmF2 ?: 0.0) + (rx.hmF2 ?: 0.0)) / 2.0
         surfaceView.setHfTraceParams(

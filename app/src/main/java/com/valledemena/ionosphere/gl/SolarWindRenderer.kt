@@ -2,7 +2,6 @@ package com.valledemena.ionosphere.gl
 
 import android.opengl.GLES20
 import android.opengl.GLES30
-import android.util.Log
 import com.valledemena.ionosphere.core.SolarWindGeometry
 import com.valledemena.ionosphere.core.SolarWindGeometry.WindParams
 import java.nio.ByteBuffer
@@ -43,22 +42,28 @@ internal class SolarWindRenderer {
     private var uMvp = -1
     private var uRot = -1
     private var uOpacity = -1
+    private var uTime = -1
+
+    /** Reloj del flujo (segundos). Lo actualiza el llamador cada frame (F8b). */
+    private var timeSec = 0f
 
     /** Ultima rotacion (1,0,0)->sunDir para no recomponerla si el Sol no se mueve. */
     private var lastSunRot: FloatArray? = null
 
+    /** F8b: fija el reloj del flujo (segundos). */
+    fun setTime(sec: Float) {
+        timeSec = if (sec.isFinite()) sec else 0f
+    }
+
     fun init() {
         program = ShaderProgram.createOrZero(VERT, FRAG)
         if (program == 0) return   // sin shader la capa queda desactivada
-        if (program == 0) {
-            Log.e(TAG, "fallo al compilar el programa de viento solar")
-            return
-        }
         aPosition = GLES20.glGetAttribLocation(program, "aPosition")
         aColor = GLES20.glGetAttribLocation(program, "aColor")
         uMvp = GLES20.glGetUniformLocation(program, "uMvp")
         uRot = GLES20.glGetUniformLocation(program, "uRot")
         uOpacity = GLES20.glGetUniformLocation(program, "uOpacity")
+        uTime = GLES20.glGetUniformLocation(program, "uTime")
 
         vao = IntArray(1).also { GLES30.glGenVertexArrays(1, it, 0) }[0]
         val buffers = IntArray(1).also { GLES20.glGenBuffers(1, it, 0) }
@@ -116,6 +121,7 @@ internal class SolarWindRenderer {
             GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
             GLES20.glUniformMatrix3fv(uRot, 1, false, rot, 0)
             GLES20.glUniform1f(uOpacity, opacity)
+            GLES20.glUniform1f(uTime, timeSec)
 
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
@@ -261,10 +267,12 @@ uniform mat3 uRot;
 in vec3 aPosition;
 in vec3 aColor;
 out vec3 vColor;
+out vec3 vPos;
 
 void main() {
     gl_Position = uMvp * vec4(uRot * aPosition, 1.0);
     vColor = aColor;
+    vPos = aPosition; // marco solar (sin uRot); xz = plano de la espiral
 }
 """
 
@@ -272,13 +280,20 @@ void main() {
 precision mediump float;
 
 uniform float uOpacity;
+uniform float uTime;
 in vec3 vColor;
+in vec3 vPos;
 out vec4 fragColor;
 
 void main() {
-    // Aditivo: el color por vertice ya trae la intensidad; la opacidad global
-    // escala la contribucion sin premultiplicar alpha.
-    fragColor = vec4(vColor * uOpacity, 1.0);
+    // F8b: flujo radial hacia afuera que se desplaza con el tiempo.
+    // fase = radio_en_plano * 2.0 - uTime * 1.5; el patron viaja hacia +r.
+    float r = length(vPos.xz);
+    float phase = r * 2.0 - uTime * 1.5;
+    float bright = 0.65 + 0.35 * sin(phase);
+    // Aditivo: el color por vertice ya trae la intensidad; se modula por el
+    // flujo y la opacidad global, sin premultiplicar alpha.
+    fragColor = vec4(vColor * bright * uOpacity, 1.0);
 }
 """
     }

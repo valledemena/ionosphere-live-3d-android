@@ -174,8 +174,13 @@ in vec3 aColor;
 out vec3 vColor;
 
 void main() {
-    gl_Position = uMvp * vec4(aPosition, 1.0);
-    gl_PointSize = uPointSize;
+    vec4 clip = uMvp * vec4(aPosition, 1.0);
+    gl_Position = clip;
+    // Escala con la distancia (paridad de lectura con las demas capas): el
+    // punto fijo de 4 px era ~1 mm en pantalla a la distancia de camara
+    // habitual (auditoria F8). Se acota para no tapar el globo al acercarse.
+    float depth = max(clip.w, 0.5);
+    gl_PointSize = clamp(uPointSize * 6.0 / depth, uPointSize * 0.5, uPointSize * 3.0);
     vColor = aColor;
 }
 """
