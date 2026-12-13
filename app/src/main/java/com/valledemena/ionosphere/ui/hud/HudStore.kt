@@ -232,6 +232,46 @@ class HudStore internal constructor(
 
     fun isSolarImagePanelEnabled(): Boolean = solarImagePanelEnabled
 
+    // ---- F8: estado del menu lateral (drawer) ----
+    // Abierto/cerrado persistido como el resto de flags; colapso por seccion
+    // se guarda por nombre (evita dependencia al enum de core en el store).
+    @Volatile private var menuOpen = false
+    private val collapsedGroups = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    fun setMenuOpen(open: Boolean) {
+        menuOpen = open
+    }
+
+    fun isMenuOpen(): Boolean = menuOpen
+
+    /** true si la seccion [groupName] esta colapsada (por defecto expandida). */
+    fun isMenuGroupCollapsed(groupName: String): Boolean =
+        collapsedGroups[groupName] == true
+
+    fun setMenuGroupCollapsed(groupName: String, collapsed: Boolean) {
+        if (collapsed) collapsedGroups[groupName] = true else collapsedGroups.remove(groupName)
+    }
+
+    // ---- F8/grade: defaults visibles la primera vez que se enciende ----
+    @Volatile private var gradeInitialized = false
+
+    /**
+     * Al encender el grade por primera vez con los tres sliders a 0, aplica
+     * defaults visibles (vignette 0.35, grain 0.05, ca 0.005). El usuario puede
+     * bajarlos. Devuelve los parametros efectivos [vignette, grain, ca].
+     */
+    fun gradeDefaultsIfFirstEnable(enabled: Boolean): FloatArray {
+        if (enabled && !gradeInitialized) {
+            gradeInitialized = true
+            if (gradeVignette == 0f && gradeGrain == 0f && gradeCa == 0f) {
+                gradeVignette = 0.35f
+                gradeGrain = 0.05f
+                gradeCa = 0.005f
+            }
+        }
+        return floatArrayOf(gradeVignette, gradeGrain, gradeCa)
+    }
+
     /** Un tick del ciclo: intento throttled por seccion. */
     suspend fun refresh(): Map<HudSection, Boolean> {
         val nowMs = clock()

@@ -587,6 +587,13 @@ fun GlobeScreen(
                 onGradeEnabledToggle = { on ->
                     gradeEnabled = on
                     hudStore.setGradeEnabled(on)
+                    // F8/grade: al encender la primera vez con sliders a 0,
+                    // aplica defaults visibles (vign 0.35, grain 0.05, ca 0.005).
+                    val eff = hudStore.gradeDefaultsIfFirstEnable(on)
+                    gradeVignette = eff[0]
+                    gradeGrain = eff[1]
+                    gradeCa = eff[2]
+                    hudStore.setGradeParams(eff[0], eff[1], eff[2])
                 },
                 gradeVignette = gradeVignette,
                 onGradeVignette = { v ->

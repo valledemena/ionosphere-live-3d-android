@@ -1,6 +1,7 @@
 package com.valledemena.ionosphere.ui.hud
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,10 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.valledemena.ionosphere.core.LayerStatus
+import com.valledemena.ionosphere.core.MenuGroup
 import com.valledemena.ionosphere.data.model.DstData
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.model.SpaceWeatherData
@@ -116,82 +124,189 @@ fun HudPanel(
         }
     }
 
+    // F8: estado del drawer persiste en HudStore (como el resto de flags).
+    var menuOpen by remember { mutableStateOf(store.isMenuOpen()) }
+
     BoxWithConstraints(modifier = modifier) {
-        // R4.6.1: con la seccion de cortina el panel ya no cabe en pantalla, y
-        // sin scroll la fila del par A-B quedaba inalcanzable (el interruptor
-        // solo se alcanzaba cortando la red para que la lista foF2 encogiera).
-        // El tope de altura deja libres los 132 dp inferiores de la TimeBar.
-        Column(
-            modifier = Modifier
-                .heightIn(max = maxHeight * 0.84f)
-                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        val maxH = maxHeight
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Boton flotante para abrir/cerrar el menu lateral (>= 44 dp).
+            Column(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
+                FloatingActionButton(
+                    onClick = {
+                        menuOpen = !menuOpen
+                        store.setMenuOpen(menuOpen)
+                    },
+                    modifier = Modifier.height(48.dp).width(48.dp),
+                ) {
+                    Icon(Icons.Filled.Menu, contentDescription = if (menuOpen) "Cerrar menu" else "Abrir menu")
+                }
+            }
+
+            if (menuOpen) {
+                // Drawer lateral: secciones agrupadas por MenuGroup (orden
+                // canonico via byGroup), colapso por grupo en HudStore.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 66.dp, end = 10.dp)
+                        .heightIn(max = maxH * 0.84f)
+                        .fillMaxWidth(0.86f)
+                        .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(10.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MenuSections(
+                        store = store,
+                        kpEntry = kpEntry, dstEntry = dstEntry, fof2Entry = fof2Entry, epochMs = epochMs,
+                        pointSize = pointSize, onPointSizeChange = onPointSizeChange,
+                        sliceOn = sliceOn, sliceStatus = sliceStatus, sliceCodes = sliceStationCodes,
+                        sliceCodeA = sliceCodeA, sliceCodeB = sliceCodeB,
+                        onSliceToggle = onSliceToggle, onSliceCodeA = onSliceCodeA, onSliceCodeB = onSliceCodeB,
+                        volumeStatus = volumeStatus, volumeOn = volumeOn, volumeMode = volumeMode,
+                        onVolumeToggle = onVolumeToggle, onVolumeMode = onVolumeMode,
+                        auroraOn = aurora3dEnabled, onAuroraToggle = onAurora3dToggle,
+                        magOn = magnetosphere3dEnabled, onMagToggle = onMagnetosphere3dToggle,
+                        swOn = solarWind3dEnabled, onSwToggle = onSolarWind3dToggle,
+                        hfOn = hfTrace3dEnabled, onHfToggle = onHfTrace3dToggle,
+                        satOn = satellites3dEnabled, onSatToggle = onSatellites3dToggle,
+                        wsprOn = wsprArcs3dEnabled, onWsprToggle = onWsprArcs3dToggle,
+                        gradeOn = gradeEnabled, onGradeToggle = onGradeEnabledToggle,
+                        gradeVignette = gradeVignette, gradeGrain = gradeGrain, gradeCa = gradeCa,
+                        onGradeVignette = onGradeVignette, onGradeGrain = onGradeGrain, onGradeCa = onGradeCa,
+                        parkerOn = parkerPanelEnabled, onParkerToggle = onParkerPanelToggle,
+                        voyagerOn = voyagerPanelEnabled, onVoyagerToggle = onVoyagerPanelToggle,
+                        geoOn = geoPanelEnabled, onGeoToggle = onGeoPanelToggle,
+                        solarImgOn = solarImagePanelEnabled, onSolarImgToggle = onSolarImagePanelToggle,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Renderiza las secciones del drawer agrupadas por MenuGroup (orden canonico
+ * de `byGroup()`). Cada grupo es colapsable (estado en HudStore). Cada fila de
+ * capa muestra su estado real via LayerStatus.
+ */
+@Composable
+private fun MenuSections(
+    store: HudStore,
+    kpEntry: HudEntry<SpaceWeatherData>?, dstEntry: HudEntry<DstData>?, fof2Entry: HudEntry<IonosondeData>?,
+    epochMs: Long?, pointSize: Float, onPointSizeChange: (Float) -> Unit,
+    sliceOn: Boolean, sliceStatus: SliceStatus, sliceCodes: List<String>,
+    sliceCodeA: String?, sliceCodeB: String?,
+    onSliceToggle: (Boolean) -> Unit, onSliceCodeA: (String) -> Unit, onSliceCodeB: (String) -> Unit,
+    volumeStatus: VolumeStatus, volumeOn: Boolean, volumeMode: VolumeMode,
+    onVolumeToggle: (Boolean) -> Unit, onVolumeMode: (VolumeMode) -> Unit,
+    auroraOn: Boolean, onAuroraToggle: (Boolean) -> Unit,
+    magOn: Boolean, onMagToggle: (Boolean) -> Unit,
+    swOn: Boolean, onSwToggle: (Boolean) -> Unit,
+    hfOn: Boolean, onHfToggle: (Boolean) -> Unit,
+    satOn: Boolean, onSatToggle: (Boolean) -> Unit,
+    wsprOn: Boolean, onWsprToggle: (Boolean) -> Unit,
+    gradeOn: Boolean, onGradeToggle: (Boolean) -> Unit,
+    gradeVignette: Float, gradeGrain: Float, gradeCa: Float,
+    onGradeVignette: (Float) -> Unit, onGradeGrain: (Float) -> Unit, onGradeCa: (Float) -> Unit,
+    parkerOn: Boolean, onParkerToggle: (Boolean) -> Unit,
+    voyagerOn: Boolean, onVoyagerToggle: (Boolean) -> Unit,
+    geoOn: Boolean, onGeoToggle: (Boolean) -> Unit,
+    solarImgOn: Boolean, onSolarImgToggle: (Boolean) -> Unit,
+) {
+    // Contenido por grupo (puede estar vacio si MenuGroup no lo expone).
+    val content: Map<MenuGroup.Group, @Composable () -> Unit> = mapOf(
+        MenuGroup.Group.SPACE_WEATHER to {
+            DataStatusLine(kpEntry != null)
             KpSection(kpEntry)
             DstSection(dstEntry)
             FoF2Section(fof2Entry, epochMs)
-            PointSizeSection(pointSize, onPointSizeChange)
-            SliceSection(
-                on = sliceOn,
-                status = sliceStatus,
-                codes = sliceStationCodes,
-                codeA = sliceCodeA,
-                codeB = sliceCodeB,
-                onToggle = onSliceToggle,
-                onCodeA = onSliceCodeA,
-                onCodeB = onSliceCodeB,
-            )
-            VolumeSection(
-                status = volumeStatus,
-                on = volumeOn,
-                mode = volumeMode,
-                onToggle = onVolumeToggle,
-                onMode = onVolumeMode,
-            )
-            AuroraSection(
-                on = aurora3dEnabled,
-                onToggle = onAurora3dToggle,
-            )
-            MagnetosphereSection(
-                on = magnetosphere3dEnabled,
-                onToggle = onMagnetosphere3dToggle,
-            )
-            SolarWindSection(
-                on = solarWind3dEnabled,
-                onToggle = onSolarWind3dToggle,
-            )
-            HfTraceSection(
-                on = hfTrace3dEnabled,
-                onToggle = onHfTrace3dToggle,
-            )
-            SatellitesSection(
-                on = satellites3dEnabled,
-                onToggle = onSatellites3dToggle,
-            )
-            WsprArcsSection(
-                on = wsprArcs3dEnabled,
-                onToggle = onWsprArcs3dToggle,
-            )
-            GradeSection(
-                enabled = gradeEnabled,
-                onEnabledToggle = onGradeEnabledToggle,
-                vignette = gradeVignette,
-                grain = gradeGrain,
-                ca = gradeCa,
-                onVignette = onGradeVignette,
-                onGrain = onGradeGrain,
-                onCa = onGradeCa,
-            )
-            ParkerSection(
-                enabled = parkerPanelEnabled,
-                onToggle = onParkerPanelToggle,
-            )
-            PanelToggleSection("voyager", voyagerPanelEnabled, onVoyagerPanelToggle)
-            PanelToggleSection("geospace", geoPanelEnabled, onGeoPanelToggle)
-            PanelToggleSection("solar img", solarImagePanelEnabled, onSolarImagePanelToggle)
-        }
+        },
+        MenuGroup.Group.GLOBE to { PointSizeSection(pointSize, onPointSizeChange) },
+        MenuGroup.Group.LAYERS to {
+            // Sin acceso a datos de cortina/volumen en HudStore: estado solo
+            // por flag (OFF/NO_DATA). Aurora/sats/wspr si exponen dato en store.
+            LayerStatusLine("cortina", sliceOn, hasData = false)
+            SliceSection(sliceOn, sliceStatus, sliceCodes, sliceCodeA, sliceCodeB, onSliceToggle, onSliceCodeA, onSliceCodeB)
+            LayerStatusLine("volumen", volumeOn, hasData = false)
+            VolumeSection(volumeStatus, volumeOn, volumeMode, onVolumeToggle, onVolumeMode)
+            LayerStatusLine("aurora", auroraOn, store.aurora() != null)
+            AuroraSection(auroraOn, onAuroraToggle)
+            LayerStatusLine("magnetos", magOn, hasData = false)
+            MagnetosphereSection(magOn, onMagToggle)
+            LayerStatusLine("viento", swOn, hasData = false)
+            SolarWindSection(swOn, onSwToggle)
+            LayerStatusLine("ruta HF", hfOn, hasData = false)
+            HfTraceSection(hfOn, onHfToggle)
+            LayerStatusLine("sats", satOn, store.tle() != null)
+            SatellitesSection(satOn, onSatToggle)
+            LayerStatusLine("wspr", wsprOn, store.wspr() != null)
+            WsprArcsSection(wsprOn, onWsprToggle)
+        },
+        MenuGroup.Group.POST to {
+            GradeSection(gradeOn, onGradeToggle, gradeVignette, gradeGrain, gradeCa, onGradeVignette, onGradeGrain, onGradeCa)
+        },
+        MenuGroup.Group.PANELS to {
+            ParkerSection(parkerOn, onParkerToggle)
+            PanelToggleSection("voyager", voyagerOn, onVoyagerToggle)
+            PanelToggleSection("geospace", geoOn, onGeoToggle)
+            PanelToggleSection("solar img", solarImgOn, onSolarImgToggle)
+        },
+    )
+    // Inserta tambien los grupos con solo items declarados sin contenido propio.
+    val order: List<MenuGroup.Group> = MenuGroup.byGroup().map { it.first }
+    val residual: List<MenuGroup.Group> = MenuGroup.Group.values().filter { it !in order }
+    val ordered = order + residual
+    for (g in ordered) {
+        val body = content[g] ?: continue
+        MenuGroupSection(MenuGroup.title(g), store) { body() }
+    }
+}
+
+/** Seccion de grupo colapsable (estado en HudStore, touch >= 44dp). */
+@Composable
+private fun MenuGroupSection(title: String, store: HudStore, content: @Composable () -> Unit) {
+    val collapsed = store.isMenuGroupCollapsed(title)
+    Text(
+        text = if (collapsed) "▸ $title" else "▾ $title",
+        color = Color.White,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clickable { store.setMenuGroupCollapsed(title, !collapsed) }
+            .padding(vertical = 10.dp),
+    )
+    if (!collapsed) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+    }
+}
+
+/** Linea de estado de una capa con LayerStatus (touch >= 44dp). */
+@Composable
+private fun LayerStatusLine(label: String, on: Boolean, hasData: Boolean) {
+    val st = LayerStatus.state(on, hasData)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+    ) {
+        Text("$label:", color = SLATE, fontSize = 11.sp, modifier = Modifier.width(52.dp))
+        Text(
+            LayerStatus.label(st),
+            color = if (st == LayerStatus.State.OK) Color.White else SLATE,
+            fontSize = 11.sp,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Linea de estado de una seccion de datos (sin payload = 'sin datos'). */
+@Composable
+private fun DataStatusLine(hasData: Boolean) {
+    if (!hasData) {
+        Text("· sin datos", color = SLATE, fontSize = 10.sp)
     }
 }
 
