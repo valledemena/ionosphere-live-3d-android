@@ -91,6 +91,8 @@ fun HudPanel(
     onMouthFunnelToggle: (Boolean) -> Unit = {},
     solarWind3dEnabled: Boolean = false,
     onSolarWind3dToggle: (Boolean) -> Unit = {},
+    riverEnabled: Boolean = false,
+    onRiverToggle: (Boolean) -> Unit = {},
     hfTrace3dEnabled: Boolean = false,
     onHfTrace3dToggle: (Boolean) -> Unit = {},
     satellites3dEnabled: Boolean = false,
@@ -196,6 +198,7 @@ fun HudPanel(
                         fieldLineV2On = fieldLineV2Enabled, onFieldLineV2Toggle = onFieldLineV2Toggle,
                         mouthFunnelOn = mouthFunnelEnabled, onMouthFunnelToggle = onMouthFunnelToggle,
                         swOn = solarWind3dEnabled, onSwToggle = onSolarWind3dToggle,
+                        riverOn = riverEnabled, onRiverToggle = onRiverToggle,
                         hfOn = hfTrace3dEnabled, onHfToggle = onHfTrace3dToggle,
                         satOn = satellites3dEnabled, onSatToggle = onSatellites3dToggle,
                         wsprOn = wsprArcs3dEnabled, onWsprToggle = onWsprArcs3dToggle,
@@ -243,6 +246,7 @@ private fun MenuSections(
     fieldLineV2On: Boolean, onFieldLineV2Toggle: (Boolean) -> Unit,
     mouthFunnelOn: Boolean, onMouthFunnelToggle: (Boolean) -> Unit,
     swOn: Boolean, onSwToggle: (Boolean) -> Unit,
+    riverOn: Boolean, onRiverToggle: (Boolean) -> Unit,
     hfOn: Boolean, onHfToggle: (Boolean) -> Unit,
     satOn: Boolean, onSatToggle: (Boolean) -> Unit,
     wsprOn: Boolean, onWsprToggle: (Boolean) -> Unit,
@@ -288,6 +292,7 @@ private fun MenuSections(
             PanelToggleSection("funnel", mouthFunnelOn, onMouthFunnelToggle)
             LayerStatusLine("viento", swOn, hasData = false)
             SolarWindSection(swOn, onSwToggle, store.windArrivalDelayMin())
+            PanelToggleSection("rio", riverOn, onRiverToggle)
             LayerStatusLine("ruta HF", hfOn, hasData = false)
             HfTraceSection(hfOn, onHfToggle)
             LayerStatusLine("sats", satOn, store.tle() != null)

@@ -182,6 +182,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         )
     }
 
+    /** F10 ronda 5: rio de viento solar (visual declarado). */
+    fun setShowRiver(show: Boolean) {
+        renderer.setShowRiver(show)
+    }
+
+    /** F10 ronda 5: posiciones del rio (marco solar, R_E) o null. */
+    fun setRiverParticles(positions: FloatArray?) {
+        renderer.setRiverParticles(positions)
+    }
+
     /** F10 ronda 4: lineas de campo v2 (modelo declarado). */
     fun setShowFieldLineV2(show: Boolean) {
         renderer.setShowFieldLineV2(show)

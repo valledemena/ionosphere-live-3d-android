@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory
 import com.valledemena.ionosphere.R
 import com.valledemena.ionosphere.core.PlaceholderGlobeTexture
 import com.valledemena.ionosphere.core.SolarWindGeometry
+import com.valledemena.ionosphere.core.SolarWindRiver
 import com.valledemena.ionosphere.core.SatelliteGeometry
 import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.core.VanAllenGeometry
@@ -214,6 +215,14 @@ class GlobeRenderer(
     @Volatile private var solarWindBzNT = Float.NaN
     private var solarWindOpacity = 1.0f
 
+    // F10 ronda 5: rio de viento solar 3D (puntos), apagado por defecto. Las
+    // posiciones las entrega el propietario via setRiverParticles (COUNT*3
+    // floats en marco solar); sin ellas o no finitas => no se dibuja.
+    private var river: SolarWindRiverRenderer? = null
+    @Volatile private var riverEnabled = false
+    @Volatile private var riverPositions: FloatArray? = null
+    private var riverOpacity = 1.0f
+
     // F6a: capa de ruta HF, apagada por defecto. Parametros del circuito en el
     // marco geografico (lat/lon); `hfTraceValid` es false hasta que el
     // propietario entrega un par TX/RX finito. Sin estaciones o valores no
@@ -355,6 +364,9 @@ class GlobeRenderer(
         // F5: capa de viento solar 3D. Mismo patron de ciclo de vida.
         solarWind?.release()
         solarWind = SolarWindRenderer().also { it.init() }
+        // F10 r5: rio de viento solar 3D (puntos). Mismo patron de ciclo de vida.
+        river?.release()
+        river = SolarWindRiverRenderer().also { it.init() }
         // F6a: capa de ruta HF. Mismo patron de ciclo de vida.
         hfTrace?.release()
         hfTrace = HfTraceRenderer().also { it.init() }
@@ -583,6 +595,11 @@ class GlobeRenderer(
         // sin Kp finito no dibujan nada.
         drawVanAllen()
 
+        // F10 r5: rio de viento solar 3D (puntos nucleo+halo aditivo) tras el
+        // viento solar/WSPR y antes de la atmosfera (marco solar al Sol).
+        // Apagado por defecto; sin posiciones validas no dibuja nada.
+        drawRiver()
+
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
             // sin escribir z (mirror de web builders.ts L122-138). Restauracion completa
@@ -760,6 +777,62 @@ class GlobeRenderer(
         // F8b: el flujo animado avanza con el reloj de pared en cada frame.
         layer.setTime(System.nanoTime() / 1e9f)
         layer.draw(viewProjection, sunDir, params, solarWindOpacity)
+    }
+
+    /**
+     * F10 r5: dibuja el rio de viento solar 3D (puntos nucleo+halo, aditivo).
+     * Solo corre con la capa encendida y posiciones validas (COUNT*3 floats
+     * finitos); sin datos no se dibuja (no se inventa el rio). El rio vive en
+     * el marco solar (+x al Sol) y se gira con el rotor del Sol al mundo.
+     */
+    private fun drawRiver() {
+        if (!riverEnabled) return
+        val layer = river ?: return
+        val pos = riverPositions ?: return
+        if (pos.size < SolarWindRiver.COUNT * 3) return
+        val rot = sunRotorToWorld(sunDir) ?: return
+        val pixelScale = RIVER_PIXEL_SCALE
+        layer.draw(viewProjection, rot, pos, pixelScale, riverOpacity)
+    }
+
+    /**
+     * Matriz 3x3 (column-major) que lleva (1,0,0) a `sunDir` normalizado, el
+     * mismo arreglo que `HeliosphereView::setSunDirection`. Devuelve null si
+     * `sunDir` es nulo o no finito. Usado por [drawRiver] (marco solar +x).
+     */
+    private fun sunRotorToWorld(sunDir: FloatArray): FloatArray? {
+        val lenSq = sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2]
+        if (!(lenSq > 1e-10f)) return null
+        val inv = 1f / kotlin.math.sqrt(lenSq)
+        val s0 = sunDir[0] * inv
+        val s1 = sunDir[1] * inv
+        val s2 = sunDir[2] * inv
+        val c = s0.coerceIn(-1f, 1f)
+        if (kotlin.math.abs(c) > 0.999999f) {
+            // +x ya alinea (o anti-alinea) con sunDir.
+            if (c < 0f) return SUN_ROT_PI
+            return IDENTITY3
+        }
+        val axLen = kotlin.math.sqrt(s2 * s2 + s1 * s1)
+        if (axLen < 1e-7f) return IDENTITY3
+        val axY = -s2 / axLen
+        val axZ = s1 / axLen
+        val th = kotlin.math.acos(c)
+        val co = kotlin.math.cos(th)
+        val si = kotlin.math.sin(th)
+        val oneC = 1f - co
+        // Matriz de rotacion estandar A (row-major por valores) en column-major.
+        val a = FloatArray(9)
+        a[0] = co                       // A00
+        a[1] = axZ * si                 // A10
+        a[2] = -axY * si                // A20
+        a[3] = -axZ * si                // A01
+        a[4] = co + axY * axY * oneC    // A11
+        a[5] = axY * axZ * oneC         // A21
+        a[6] = axY * si                 // A02
+        a[7] = axY * axZ * oneC         // A12
+        a[8] = co + axZ * axZ * oneC    // A22
+        return a
     }
 
     /**
@@ -1338,6 +1411,30 @@ class GlobeRenderer(
         requestFrame()
     }
 
+    /** F10-r5: enciende/apaga el rio de viento solar 3D. OFF por defecto. */
+    fun setShowRiver(show: Boolean) {
+        if (riverEnabled == show) return
+        riverEnabled = show
+        requestFrame()
+    }
+
+    /**
+     * F10-r5: entrega las posiciones de las particulas del rio (COUNT*3 floats
+     * en marco solar, R_E). Sin ellas o si son no finitas/de tamano incorrecto
+     * el rio no dibuja (no se inventa). `null` vacia el rio.
+     */
+    fun setRiverParticles(positions: FloatArray?) {
+        if (positions == null) {
+            if (riverPositions != null) requestFrame()
+            riverPositions = null
+            return
+        }
+        if (!positions.all { it.isFinite() }) return           // no acepta no finitos
+        if (positions.size < SolarWindRiver.COUNT * 3) return  // no acepta cortos
+        riverPositions = positions
+        requestFrame()
+    }
+
     /** F5: libera la capa. Idempotente sin GL si ya estaba liberada. */
     fun disposeSolarWindLayer() {
         solarWind?.release()
@@ -1693,6 +1790,13 @@ class GlobeRenderer(
          * `axis_=+Y` cuando no se inyecta IGRF).
          */
         private val VAN_ALLEN_AXIS = floatArrayOf(0f, 1f, 0f)
+
+        // F10 r5: tamano de punto del rio (px por unidad de distancia clip).
+        private const val RIVER_PIXEL_SCALE = 40f
+
+        /** Identidad 3x3 y rotacion 180 deg sobre Z (column-major). */
+        private val IDENTITY3 = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
+        private val SUN_ROT_PI = floatArrayOf(-1f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 1f)
 
         private const val VERTEX_BODY = """
 uniform mat4 uMvp;

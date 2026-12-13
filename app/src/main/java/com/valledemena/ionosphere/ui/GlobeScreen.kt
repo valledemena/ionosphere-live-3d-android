@@ -24,6 +24,7 @@ import com.valledemena.ionosphere.core.HfTraceGeometry
 import com.valledemena.ionosphere.core.HfCircuitMath
 import com.valledemena.ionosphere.core.L1Delay
 import com.valledemena.ionosphere.core.SatelliteGeometry
+import com.valledemena.ionosphere.core.SolarWindRiver
 import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.core.ReplaySettings
 import com.valledemena.ionosphere.core.SolarPosition
@@ -128,6 +129,8 @@ fun GlobeScreen(
     // F10 ronda 4: lineas v2 y funnel (estado en HudStore).
     var fieldLineV2 by remember { mutableStateOf(hudStore?.isFieldLineV2Enabled() ?: false) }
     var mouthFunnel by remember { mutableStateOf(hudStore?.isMouthFunnelEnabled() ?: false) }
+    var riverEnabled by remember { mutableStateOf(hudStore?.isRiverEnabled() ?: false) }
+    val riverSim = remember { SolarWindRiver.Sim(seed = 1963) }
     var taaEnabled by remember { mutableStateOf(hudStore?.isTaaEnabled() ?: false) }
     var lut3dEnabled by remember { mutableStateOf(hudStore?.isLut3dEnabled() ?: false) }
     var dofEnabled by remember { mutableStateOf(hudStore?.isDofEnabled() ?: false) }
@@ -495,6 +498,32 @@ fun GlobeScreen(
     LaunchedEffect(view, mouthFunnel) {
         view?.setMouthFunnel(mouthFunnel)
     }
+
+    LaunchedEffect(view, riverEnabled, hudStore) {
+        val surfaceView = view ?: return@LaunchedEffect
+        surfaceView.setShowRiver(riverEnabled)
+        if (!riverEnabled) {
+            surfaceView.setRiverParticles(null)
+            return@LaunchedEffect
+        }
+        riverSim.reset()
+        while (true) {
+            val sw = when (val o = hudStore?.kp()?.outcome) {
+                is Outcome.Live -> o.value
+                is Outcome.Cached -> o.value
+                else -> null
+            }
+            val wind = sw?.wind
+            val speed = if (wind != null && wind.speed.isFinite() && wind.speed > 0.0)
+                wind.speed.toFloat() else 400f
+            val density = if (wind != null && wind.density.isFinite() && wind.density >= 0.0)
+                wind.density.toFloat() else 5f
+            val bz = if (wind != null && wind.bz.isFinite()) wind.bz.toFloat() else 0f
+            riverSim.step(0.05f, speed, density, bz)
+            surfaceView.setRiverParticles(riverSim.positions())
+            delay(50L)
+        }
+    }
     LaunchedEffect(view, hudStore, solarEpochMs) {
         val surfaceView = view ?: return@LaunchedEffect
         while (true) {
@@ -740,6 +769,12 @@ fun GlobeScreen(
                     mouthFunnel = on
                     hudStore.setMouthFunnelEnabled(on)
                     view?.setMouthFunnel(on)
+                },
+                riverEnabled = riverEnabled,
+                onRiverToggle = { on ->
+                    riverEnabled = on
+                    hudStore.setRiverEnabled(on)
+                    view?.setShowRiver(on)
                 },
                 aurora3dEnabled = aurora3d,
                 onAurora3dToggle = { on ->

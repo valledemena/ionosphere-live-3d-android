@@ -166,6 +166,16 @@ class HudStore internal constructor(
 
     fun isSolarWind3dEnabled(): Boolean = solarWind3dEnabled
 
+    // F10 ronda 5: interruptor del rio de viento solar 3D (puntos), apagado por
+    // defecto. El propietario de la superficie lo propaga al renderer.
+    @Volatile private var riverEnabled = false
+
+    fun setRiverEnabled(show: Boolean) {
+        riverEnabled = show
+    }
+
+    fun isRiverEnabled(): Boolean = riverEnabled
+
     // F6a: interruptor de la ruta HF 3D, apagado por defecto. Mismo patron que
     // [solarWind3dEnabled]: el panel lo presenta y el propietario de la
     // superficie lo propaga al renderer.
