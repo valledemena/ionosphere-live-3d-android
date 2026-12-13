@@ -86,13 +86,31 @@ class WsprAdapterTest {
     }
 
     @Test
-    fun cacheExpiredIsServedAsStaleAfterNetworkFail() = runBlocking {
+    fun cachedSpotAgeIsRecomputedAtReadTime() = runBlocking {
+        // P1-1: la edad guardada era la del parseo; al leer cache debe
+        // recalcularse contra ahora. Con TTL de cache == TTL de spot, un
+        // Cached(stale) nunca puede traer spots vigentes: el caso real es
+        // cache aun fresca con edad ya avanzada.
         val cache = InMemoryCache()
         val now = utcMs(2026, 12, 12, 10, 0)
         val page = html(row("2026-12-12 09:58", "7.0", "JO31AA", "CM87AA"))
         WsprAdapter(httpOk(page), cache) { now }.fetch()
-        val r = WsprAdapter(httpFail(), cache) { now + 11 * 60_000L }.fetch()
+        val r = WsprAdapter(httpFail(), cache) { now + 7 * 60_000L }.fetch()
         assertTrue("esperaba Cached, obtuve $r", r is Outcome.Cached)
-        assertEquals(true, (r as Outcome.Cached).stale)
+        val c = r as Outcome.Cached
+        assertEquals("aun fresca (< TTL)", false, c.stale)
+        val age = c.value.first().ageSec
+        assertTrue("edad recalculada ~540 s (no 120): $age", age in 530.0..550.0)
+    }
+
+    @Test
+    fun expiredCachedSpotIsNotServed() = runBlocking {
+        val cache = InMemoryCache()
+        val now = utcMs(2026, 12, 12, 10, 0)
+        val page = html(row("2026-12-12 09:58", "7.0", "JO31AA", "CM87AA"))
+        WsprAdapter(httpOk(page), cache) { now }.fetch()
+        // 11 min despues el spot tiene 13 min (> TTL): se descarta, no se dibuja.
+        val r = WsprAdapter(httpFail(), cache) { now + 11 * 60_000L }.fetch()
+        assertTrue("esperaba Failed, obtuve $r", r is Outcome.Failed)
     }
 }

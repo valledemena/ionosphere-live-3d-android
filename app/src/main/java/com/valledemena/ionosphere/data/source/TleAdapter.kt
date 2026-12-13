@@ -16,6 +16,12 @@ private const val SATELLITES_TTL_MS = 6L * 60 * 60 * 1000L // 6 h
 
 private const val CACHE_KEY = "satellites.tle"
 private const val MAX_CACHED_AGE_MS = 7L * 24 * 60 * 60 * 1000  // 7 dias
+
+/**
+ * Backoff tras un no-200 de CelesTrak (misma idea que FetchGate del desktop:
+ * no martillear al host). En memoria: se pierde al cerrar la app, declarado.
+ */
+private const val HOST_BACKOFF_MS = 30L * 60 * 1000
 private const val SOURCE = "CelesTrak visual TLE"
 
 /**
@@ -38,6 +44,7 @@ class TleAdapter(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private var blockedUntilMs = Long.MIN_VALUE
 
     suspend fun fetch(): Outcome<List<Tle>> {
         val now = clock()
@@ -45,6 +52,14 @@ class TleAdapter(
         // Cache fresco: se responde sin red.
         cached?.let { if (!it.stale) return Outcome.Cached(it.tles, it.source, it.fetchedAtMs, false) }
 
+        // Puerta de host: tras un fallo no se reintenta hasta el backoff.
+        if (now < blockedUntilMs) {
+            return if (cached != null) {
+                Outcome.Cached(cached.tles, cached.source, cached.fetchedAtMs, true)
+            } else {
+                Outcome.Failed(IllegalStateException("CelesTrak en backoff"))
+            }
+        }
         val resp = runCatching { http.get(URL_TLE) }
         val body = resp.getOrNull()?.let { if (it.ok) it.body else null }
 
@@ -70,6 +85,7 @@ class TleAdapter(
         // = orbita erronea (antes se servia para siempre como stale).
         if (cached != null && now - cached.fetchedAtMs <= MAX_CACHED_AGE_MS)
             return Outcome.Cached(cached.tles, cached.source, cached.fetchedAtMs, true)
+        blockedUntilMs = now + HOST_BACKOFF_MS   // no-200/vacio: backoff
         val cause = resp.exceptionOrNull() ?: NullPointerException("CelesTrak body vacio o no-200")
         return Outcome.Failed(cause)
     }

@@ -77,7 +77,15 @@ class WsprAdapter(
                 !r.rxLat.isFinite() || !r.rxLon.isFinite() ||
                 !r.freqMHz.isFinite() || !r.ageSec.isFinite()
             ) null
-            else Spot(r.txLat, r.txLon, r.rxLat, r.rxLon, r.freqMHz, r.ageSec)
+            else {
+                // La edad guardada era la del momento del parseo: se reconstruye
+                // el instante absoluto del spot y se recalcula contra `now`
+                // (antes un spot cacheado hacia horas volvia con alfa fresco).
+                val spotUtcMs = hit.fetchedAtMs - (r.ageSec * 1000.0).toLong()
+                val ageSec = ((now - spotUtcMs) / 1000.0).coerceAtLeast(0.0)
+                if (ageSec > WSPR_TTL_MS / 1000.0) null
+                else Spot(r.txLat, r.txLon, r.rxLat, r.rxLon, r.freqMHz, ageSec)
+            }
         }
         if (spots.isEmpty()) return null
         return CachedSpots(spots, hit.source, hit.fetchedAtMs, (now - hit.fetchedAtMs) >= WSPR_TTL_MS)

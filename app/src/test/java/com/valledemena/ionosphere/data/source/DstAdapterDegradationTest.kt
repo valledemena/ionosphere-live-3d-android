@@ -28,7 +28,11 @@ class DstAdapterDegradationTest {
     @Test fun `cliente que lanza suspende resultado cacheado si hay cache`() = runBlocking {
         val cache = InMemoryCache()
         val good = object : HttpClient { override suspend fun get(url: String, timeoutMs: Int) = HttpResult(200, sample) }
-        DstAdapter(good, cache).fetch()
+        // Reloj fijado al dato del fixture: sin esto la muestra es "vieja" (>7 d)
+        // y -correctamente- ya no se cachea un payload sin dato.
+        val fixtureNow = java.time.LocalDateTime.of(2026, 10, 4, 23, 0)
+            .toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+        DstAdapter(good, cache) { fixtureNow }.fetch()
         val throwing = object : HttpClient { override suspend fun get(url: String, timeoutMs: Int): HttpResult { throw java.io.IOException("net") } }
         val r = DstAdapter(throwing, cache).fetch()
         assertTrue(r is Outcome.Cached)

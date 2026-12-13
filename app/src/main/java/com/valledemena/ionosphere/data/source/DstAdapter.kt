@@ -99,6 +99,15 @@ class DstAdapter(
                 if (cached != null) return Outcome.Cached(cached.value, cached.source, cached.fetchedAtMs, cached.stale, transportError)
                 return Outcome.Failed(transportError)
             }
+            if (!live) {
+                // Sin dato: no se cachea el "unavailable" (antes el slot
+                // quedaba parado un TTL entero sirviendo "nada").
+                if (cached != null) {
+                    return Outcome.Cached(cached.value, cached.source, cached.fetchedAtMs,
+                        cached.stale, IllegalStateException("Dst unavailable"))
+                }
+                return Outcome.Live(payload, payload.source, now)
+            }
             cache?.store("dst", payload.source, Json.encodeToString(DstData.serializer(), payload), now)
             Outcome.Live(payload, payload.source, now)
         } catch (e: Throwable) {

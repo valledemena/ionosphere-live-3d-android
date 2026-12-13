@@ -386,8 +386,10 @@ fun GlobeScreen(
                 else -> null
             }
             val wind = sw?.wind
+            // density <= 0 => sin dato (el adapter rellena 0.0 por campos
+            // ausentes; "densidad medida 0" no existe en el viento solar).
             if (wind == null || !wind.bz.isFinite() || !wind.density.isFinite() ||
-                !wind.speed.isFinite() || wind.speed <= 0.0 || wind.density < 0.0) {
+                !wind.speed.isFinite() || wind.speed <= 0.0 || wind.density <= 0.0) {
                 surfaceView.setMagnetosphereParams(Float.NaN, Float.NaN)
             } else {
                 val dpNPa = (1.6726e-6 * wind.density * wind.speed * wind.speed).toFloat()
