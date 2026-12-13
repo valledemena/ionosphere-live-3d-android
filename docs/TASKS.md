@@ -32,7 +32,7 @@ R3â€“R5.
 ## Regla transversal (GLM, `IMPLEMENTATION_SLICES.md`)
 
 Cada slice = un PR pequeÃ±o, revisado hunk-a-hunk por GLM, con CI verde y gate de
-dispositivo de David antes del merge. Merge: solo David.
+dispositivo del responsable del proyecto antes del merge. Merge: solo el responsable del proyecto.
 
 ## Gate de dispositivo
 

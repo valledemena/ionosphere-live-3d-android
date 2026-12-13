@@ -1,7 +1,7 @@
 # ARCHITECTURE_DECISION — Ionosphere Live 3D Android
 
 **Estado**: BASELINE GLM R0 (vinculante para los slices R1+).
-**Autoría**: GLM, canal GLM→David, 2026-11-02. Publicado por David en nombre de GLM.
+**Autoría**: GLM, canal GLM→el responsable del proyecto, 2026-11-02. Publicado por el responsable del proyecto en nombre de GLM.
 **Responde a**: Issue #1 (deliverable 1, preguntas 1–2).
 
 ## 1. Decisión principal
@@ -38,7 +38,7 @@ Justificación contra las alternativas planteadas en el Issue #1:
 ## 4. Texturas y memoria
 
 - Tiers: **low 1024×512 · medium 2048×1024 · high 4096×2048**, compresión ASTC/ETC2. El hires 5400×2700 de la web queda **fuera de móvil** (adaptación declarada).
-- Auto-selección por RAM/GPU + **lista de dispositivos de David** (pendiente: único bloqueador para cerrar el techo definitivo).
+- Auto-selección por RAM/GPU + **lista de dispositivos del responsable del proyecto** (pendiente: único bloqueador para cerrar el techo definitivo).
 
 ## 5. Licencias
 

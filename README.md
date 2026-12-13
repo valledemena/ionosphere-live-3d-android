@@ -1,4 +1,4 @@
-﻿# Ionosphere Live 3D — Android
+# Ionosphere Live 3D — Android
 
 Aplicación móvil autónoma del proyecto **Ionosphere Live 3D** (escritorio en
 `ionosphere-live-3d`, web en `ionosphere-live-3d-web`). Se conecta **directamente
@@ -68,7 +68,7 @@ con licencia declarada), sustituye a esta sin tocar el renderer. Detalle en
 ## Coordinación
 
 - **GLM**: arquitectura, especificaciones, revisión hunk a hunk.
-- **David**: validación en dispositivo, merges, publicación.
+- **el responsable del proyecto**: validación en dispositivo, merges, publicación.
 - **Beam**: construcción, tooling, CI.
 
 Regla de la cadena: **nada se anuncia como verificado sin el artefacto**, y una

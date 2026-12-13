@@ -1,6 +1,6 @@
 # H5 - SpaceWeather: donde vive el agregador (decision >= codigo)
 
-Estado: **doc de decision para David**. No hay codigo aun. La leccion de los
+Estado: **doc de decision para el responsable del proyecto**. No hay codigo aun. La leccion de los
 anchors aplica: la premisa se fija antes de escribir, no despues.
 
 > v2 (2026-11-05): v1 etiquetaba mal la medicion (tamanios crudos presentados
@@ -108,7 +108,7 @@ alimentando el HUD (R3); entonces se mueve de nivel, no se re-escribe nada.
 
 ---
 
-## Decision de David (2026-11-05)
+## Decision del responsable del proyecto (2026-11-05)
 
 - [ ] A  (directo fiel, ~16 MB/h red / ~209 MB/h parseo)
 - [ ] B  (via ruta web proxy)

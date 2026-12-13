@@ -1,11 +1,11 @@
 # DATA_CONTRACT — v1 (R0, GLM)
 
-**Estado**: BASELINE GLM R0. **Autoría**: GLM, canal GLM→David, 2026-11-02.
+**Estado**: BASELINE GLM R0. **Autoría**: GLM, canal GLM→el responsable del proyecto, 2026-11-02.
 **Responde a**: Issue #1 (deliverable 2, pregunta 4).
 
 ## 1. Principio
 
-El móvil llama **directo a las fuentes públicas, autocontenido** (aclaración de David, 2026-11-02: no hay web desplegada; el móvil se comporta como el C++). Las rutas `/api` de `ionosphere-live-3d-web` son la **especificación de referencia** (código + tests vitest), **no una dependencia runtime**. El contrato compartido = esquemas + fixtures dorados.
+El móvil llama **directo a las fuentes públicas, autocontenido** (aclaración del responsable del proyecto, 2026-11-02: no hay web desplegada; el móvil se comporta como el C++). Las rutas `/api` de `ionosphere-live-3d-web` son la **especificación de referencia** (código + tests vitest), **no una dependencia runtime**. El contrato compartido = esquemas + fixtures dorados.
 
 ## 2. Fuente de verdad de esquemas
 
@@ -49,7 +49,7 @@ Al portar cada endpoint (R2+), Beam adjunta en el PR la constante TTL extraída 
 - Mismos timeouts que la web (12–25 s) con cancelación (coroutines). Un fallo HTTP nunca crashea: degrada.
 - UA identificativo: `IonosphereLive3D-Android/0.x (https://github.com/valledemena/ionosphere-live-3d-android)`.
 - Cortesía upstream idéntica (ionosondes: 6 workers, 250 ms entre peticiones). El modo `full=1` no aplica en móvil (era diagnóstico de servidor).
-- **Foreground-only en v1**: sin polling en background. WorkManager opcional en el futuro, con gate de batería de David.
+- **Foreground-only en v1**: sin polling en background. WorkManager opcional en el futuro, con gate de batería del responsable del proyecto.
 
 ## 6. Pendientes que cierra este contrato en R2
 
