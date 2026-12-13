@@ -85,6 +85,10 @@ fun HudPanel(
     onAurora3dToggle: (Boolean) -> Unit = {},
     magnetosphere3dEnabled: Boolean = false,
     onMagnetosphere3dToggle: (Boolean) -> Unit = {},
+    fieldLineV2Enabled: Boolean = false,
+    onFieldLineV2Toggle: (Boolean) -> Unit = {},
+    mouthFunnelEnabled: Boolean = false,
+    onMouthFunnelToggle: (Boolean) -> Unit = {},
     solarWind3dEnabled: Boolean = false,
     onSolarWind3dToggle: (Boolean) -> Unit = {},
     hfTrace3dEnabled: Boolean = false,
@@ -189,6 +193,8 @@ fun HudPanel(
                         onVolumeToggle = onVolumeToggle, onVolumeMode = onVolumeMode,
                         auroraOn = aurora3dEnabled, onAuroraToggle = onAurora3dToggle,
                         magOn = magnetosphere3dEnabled, onMagToggle = onMagnetosphere3dToggle,
+                        fieldLineV2On = fieldLineV2Enabled, onFieldLineV2Toggle = onFieldLineV2Toggle,
+                        mouthFunnelOn = mouthFunnelEnabled, onMouthFunnelToggle = onMouthFunnelToggle,
                         swOn = solarWind3dEnabled, onSwToggle = onSolarWind3dToggle,
                         hfOn = hfTrace3dEnabled, onHfToggle = onHfTrace3dToggle,
                         satOn = satellites3dEnabled, onSatToggle = onSatellites3dToggle,
@@ -234,6 +240,8 @@ private fun MenuSections(
     onVolumeToggle: (Boolean) -> Unit, onVolumeMode: (VolumeMode) -> Unit,
     auroraOn: Boolean, onAuroraToggle: (Boolean) -> Unit,
     magOn: Boolean, onMagToggle: (Boolean) -> Unit,
+    fieldLineV2On: Boolean, onFieldLineV2Toggle: (Boolean) -> Unit,
+    mouthFunnelOn: Boolean, onMouthFunnelToggle: (Boolean) -> Unit,
     swOn: Boolean, onSwToggle: (Boolean) -> Unit,
     hfOn: Boolean, onHfToggle: (Boolean) -> Unit,
     satOn: Boolean, onSatToggle: (Boolean) -> Unit,
@@ -276,6 +284,8 @@ private fun MenuSections(
             AuroraSection(auroraOn, onAuroraToggle)
             LayerStatusLine("magnetos", magOn, hasData = false)
             MagnetosphereSection(magOn, onMagToggle)
+            PanelToggleSection("field v2", fieldLineV2On, onFieldLineV2Toggle)
+            PanelToggleSection("funnel", mouthFunnelOn, onMouthFunnelToggle)
             LayerStatusLine("viento", swOn, hasData = false)
             SolarWindSection(swOn, onSwToggle, store.windArrivalDelayMin())
             LayerStatusLine("ruta HF", hfOn, hasData = false)

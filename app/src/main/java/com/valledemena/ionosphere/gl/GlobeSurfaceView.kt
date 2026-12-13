@@ -182,6 +182,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         )
     }
 
+    /** F10 ronda 4: lineas de campo v2 (modelo declarado). */
+    fun setShowFieldLineV2(show: Boolean) {
+        renderer.setShowFieldLineV2(show)
+    }
+
+    /** F10 ronda 4: overlay de funnel hacia la cuspide (visual declarado). */
+    fun setMouthFunnel(show: Boolean) {
+        renderer.setMouthFunnel(show)
+    }
+
     /** F10 ronda 3: acumulacion temporal (TAA). */
     fun setTaaEnabled(enabled: Boolean) {
         renderer.setTaaEnabled(enabled)

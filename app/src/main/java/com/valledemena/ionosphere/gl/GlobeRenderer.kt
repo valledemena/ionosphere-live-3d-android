@@ -198,6 +198,10 @@ class GlobeRenderer(
     @Volatile private var magnetosphereBzNT = Float.NaN
     @Volatile private var magnetosphereDpNPa = Float.NaN
     private var magnetosphereOpacity = 1.0f
+    // F10-r4N: lineas de campo v2 (visual + clasificacion). OFF.
+    @Volatile private var fieldLineV2Enabled = false
+    // F10-r4O: overlay de funnel hacia la boca de la cuspide (solo visual). OFF.
+    @Volatile private var mouthFunnelEnabled = false
 
     // F5: capa de viento solar 3D, apagada por defecto. `speedKms`/`densityCm3`
     // /`bzNT` son los parametros que [SolarWindRenderer] pasa a
@@ -724,10 +728,20 @@ class GlobeRenderer(
      * `model` de la Tierra (que `mvp` ya incluye) seria doblar la rotacion.
      */
     private fun drawMagnetosphere() {
-        if (!magnetosphere3dEnabled) return
         val layer = magnetosphere ?: return
         if (!magnetosphereBzNT.isFinite() || !magnetosphereDpNPa.isFinite()) return
-        layer.draw(viewProjection, sunDir, magnetosphereBzNT, magnetosphereDpNPa, magnetosphereOpacity)
+        // F4: capa base de la magnetosfera (magnetopausa + dipolo grado 1).
+        if (magnetosphere3dEnabled) {
+            layer.draw(viewProjection, sunDir, magnetosphereBzNT, magnetosphereDpNPa, magnetosphereOpacity)
+        }
+        // F10-r4N: lineas de campo v2 (dipolo + B_eff). OFF por defecto.
+        if (fieldLineV2Enabled) {
+            layer.drawFieldLineV2(viewProjection, sunDir, magnetosphereBzNT, magnetosphereDpNPa, magnetosphereOpacity)
+        }
+        // F10-r4O: overlay de funnel (visual declarado, no captura DW.74).
+        if (mouthFunnelEnabled) {
+            layer.drawFunnel(viewProjection, sunDir, magnetosphereBzNT, magnetosphereDpNPa, magnetosphereOpacity)
+        }
     }
 
     /**
@@ -1266,6 +1280,20 @@ class GlobeRenderer(
     fun setShowMagnetosphere(show: Boolean) {
         if (magnetosphere3dEnabled == show) return
         magnetosphere3dEnabled = show
+        requestFrame()
+    }
+
+    /** F10-r4N: enciende/apaga las lineas de campo v2. OFF por defecto. */
+    fun setShowFieldLineV2(show: Boolean) {
+        if (fieldLineV2Enabled == show) return
+        fieldLineV2Enabled = show
+        requestFrame()
+    }
+
+    /** F10-r4O: enciende/apaga el overlay de funnel (visual, no captura). OFF. */
+    fun setMouthFunnel(show: Boolean) {
+        if (mouthFunnelEnabled == show) return
+        mouthFunnelEnabled = show
         requestFrame()
     }
 

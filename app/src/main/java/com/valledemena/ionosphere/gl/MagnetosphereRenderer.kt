@@ -3,7 +3,11 @@ package com.valledemena.ionosphere.gl
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.util.Log
+import com.valledemena.ionosphere.core.FunnelGeometry
+import com.valledemena.ionosphere.core.MagneticFrame
 import com.valledemena.ionosphere.core.MagnetosphereGeometry
+import com.valledemena.ionosphere.core.FieldLineModel
+import com.valledemena.ionosphere.core.FieldLineModel.Trace
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -136,6 +140,141 @@ internal class MagnetosphereRenderer {
     private fun allFinite(a: FloatArray): Boolean {
         for (v in a) if (!v.isFinite()) return false
         return true
+    }
+
+    /**
+     * Eje dipolar de la Tierra (marco mundo), declarado +Y (IGRF norte
+     * geografico). Lo ajusta el llamador si quiere el dipolo real.
+     */
+    @Volatile var dipoleAxis: FloatArray = floatArrayOf(0f, 1f, 0f)
+
+    /**
+     * F10-r4N: traza y dibuja las lineas de campo v2 (dipolo + B_eff uniforme,
+     * RK2) en SM, clasificadas cerrada(naranja)/separatriz(cian). Modelo
+     * DECLARADO; sin datos validos no dibuja.
+     */
+    fun drawFieldLineV2(
+        mvp: FloatArray,
+        sunDir: FloatArray,
+        bzNT: Float,
+        dpNPa: Float,
+        opacity: Float,
+    ) {
+        if (program == 0 || vao == 0 || vertexBuffer == 0) return
+        if (!opacity.isFinite() || !bzNT.isFinite() || !dpNPa.isFinite()) return
+        if (sunDir.size < 3 || dipoleAxis.size < 3) return
+
+        val frame = MagneticFrame.smFrom(dipoleAxis, sunDir)
+        val bEff = FieldLineModel.bEffNT(bzNT, dpNPa) // c=1.0 por defecto
+        // Semillas: anillos de latitud 60..80 y radio 3..15, 4 meridianos.
+        val rings = intArrayOf(60, 65, 70, 75, 80)
+        val radius = floatArrayOf(3f, 5f, 8f, 12f, 15f)
+        val mers = intArrayOf(0, 90, 180, 270)
+
+        // Va acumulando vertices intercalados pos(3)+col(3) (en marco mundo).
+        val points = java.util.ArrayList<Float>(4096)
+        for (la in rings) for (r in radius) for (mer in mers) {
+            val lat = Math.toRadians(la.toDouble())
+            val lon = Math.toRadians(mer.toDouble())
+            // punto SM: (r cos lat cos lon, r sin lat, r cos lat sin lon) con
+            // el eje dipolar +Z de SM.
+            val seed = doubleArrayOf(r * cos(lat) * cos(lon), r * sin(lat), r * cos(lat) * sin(lon))
+            val trace = FieldLineModel.trace(seed, bEff) // opts por defecto
+            val n = trace.pointsSm.size / 3
+            if (n < 2) continue
+            // Clasificacion de TODA la linea: cerrada (naranja) / separatriz o
+            // cola (cian). Otra (hitInner/outer sin resolver) -> se omite.
+            val col = fieldLineColor(trace) ?: continue
+            for (i in 0 until n - 1) {
+                val px0 = trace.pointsSm[i * 3]
+                val py0 = trace.pointsSm[i * 3 + 1]
+                val pz0 = trace.pointsSm[i * 3 + 2]
+                val px1 = trace.pointsSm[(i + 1) * 3]
+                val py1 = trace.pointsSm[(i + 1) * 3 + 1]
+                val pz1 = trace.pointsSm[(i + 1) * 3 + 2]
+                val w0 = MagneticFrame.fromFrame(frame, floatArrayOf(px0.toFloat(), py0.toFloat(), pz0.toFloat()))
+                val w1 = MagneticFrame.fromFrame(frame, floatArrayOf(px1.toFloat(), py1.toFloat(), pz1.toFloat()))
+                if (w0.size >= 3 && w1.size >= 3 && allFinite(w0) && allFinite(w1)) {
+                    points.add(w0[0]); points.add(w0[1]); points.add(w0[2]); addCol(points, col)
+                    points.add(w1[0]); points.add(w1[1]); points.add(w1[2]); addCol(points, col)
+                }
+            }
+        }
+        if (points.size < 12) return   // <2 verts
+        val geometry = FloatArray(points.size)
+        for (i in points.indices) geometry[i] = points[i]
+        if (!allFinite(geometry)) return
+        drawPost(mvp, geometry, opacity)
+    }
+
+    /**
+     * F10-r4O: overlay de funnel hacia la boca de la cuspide (SOLO visual
+     * declarado, no captura DW.74), ambos hemisferios, cian/magenta tenue.
+     */
+    fun drawFunnel(
+        mvp: FloatArray,
+        sunDir: FloatArray,
+        bzNT: Float,
+        dpNPa: Float,
+        opacity: Float,
+    ) {
+        if (program == 0 || vao == 0 || vertexBuffer == 0) return
+        if (!opacity.isFinite() || !bzNT.isFinite() || !dpNPa.isFinite()) return
+        if (sunDir.size < 3 || dipoleAxis.size < 3) return
+
+        val frame = MagneticFrame.smFrom(dipoleAxis, sunDir)
+        val r0 = MagnetosphereGeometry.r0(bzNT, dpNPa)
+        // FunnelGeometry.build ya emite geometria intercalada pos(3)+color(3)
+        // en el marco solar +x (= como la magnetopausa), con color cian (norte)
+        // / magenta (sur) incrustado: hemisferio 0 = norte, otro = sur. El
+        // output se escala en R_E; se rota a mundo con el rotor del Sol.
+        if (!r0.isFinite() || r0 <= 0f) return
+        val rot = rotorToSun(sunDir) ?: return
+        var geometry = FloatArray(0)
+        for (hemi in intArrayOf(0, 1)) {
+            val g = FunnelGeometry.build(r0.toDouble(), 12.0, frame, sunDir, hemi)
+            if (g.isNotEmpty()) geometry = concat(geometry, g)
+        }
+        if (geometry.size < 12) return
+        if (geometry.size % 6 != 0) return
+        if (!allFinite(geometry)) return
+        drawPost(mvp, geometry, opacity, rot)
+    }
+
+    private fun addCol(list: MutableList<Float>, c: FloatArray) {
+        list.add(c[0]); list.add(c[1]); list.add(c[2])
+    }
+
+    /** Clasificacion de linea -> color (naranja cerrada, cian separatriz/cola); null = omite. */
+    private fun fieldLineColor(t: FieldLineModel.Trace): FloatArray? = when {
+        t.closed -> floatArrayOf(1f, 0.5f, 0f)     // cerrada
+        t.openTail || t.hitTail -> floatArrayOf(0f, 1f, 1f) // separatriz/cola
+        else -> null
+    }
+
+    /** Dibuja geometria intercalada pos(3)+col(3). [rot] lleva las posiciones
+     *  a marco mundo (identidad si ya estan en mundo, como las lineas v2). */
+    private fun drawPost(mvp: FloatArray, geometry: FloatArray, opacity: Float, rot: FloatArray = IDENTITY3) {
+        if (geometry.size % 6 != 0) return
+        val saved = GlState.capture()
+        try {
+            upload(geometry)
+            if (count < 2 || count % 2 != 0) return
+            GLES20.glUseProgram(program)
+            GLES20.glUniformMatrix4fv(uMvp, 1, false, mvp, 0)
+            GLES20.glUniformMatrix3fv(uRot, 1, false, rot, 0)
+            GLES20.glUniform1f(uOpacity, opacity)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+            GLES20.glBlendEquation(GLES20.GL_FUNC_ADD)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDepthMask(false)
+            GLES30.glBindVertexArray(vao)
+            GLES20.glDrawArrays(GLES20.GL_LINES, 0, count)
+            GLES30.glBindVertexArray(0)
+        } finally {
+            saved.restore()
+        }
     }
 
     fun release() {

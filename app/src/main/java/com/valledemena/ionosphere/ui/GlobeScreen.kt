@@ -125,6 +125,9 @@ fun GlobeScreen(
     }
     // F10 ronda 1: Van Allen, overlays Geospace y bloom mips (estado en HudStore).
     // F10 ronda 3: TAA, LUT 3D y DOF (estado en HudStore).
+    // F10 ronda 4: lineas v2 y funnel (estado en HudStore).
+    var fieldLineV2 by remember { mutableStateOf(hudStore?.isFieldLineV2Enabled() ?: false) }
+    var mouthFunnel by remember { mutableStateOf(hudStore?.isMouthFunnelEnabled() ?: false) }
     var taaEnabled by remember { mutableStateOf(hudStore?.isTaaEnabled() ?: false) }
     var lut3dEnabled by remember { mutableStateOf(hudStore?.isLut3dEnabled() ?: false) }
     var dofEnabled by remember { mutableStateOf(hudStore?.isDofEnabled() ?: false) }
@@ -486,6 +489,12 @@ fun GlobeScreen(
     LaunchedEffect(view, dofEnabled) {
         view?.setDofEnabled(dofEnabled)
     }
+    LaunchedEffect(view, fieldLineV2) {
+        view?.setShowFieldLineV2(fieldLineV2)
+    }
+    LaunchedEffect(view, mouthFunnel) {
+        view?.setMouthFunnel(mouthFunnel)
+    }
     LaunchedEffect(view, hudStore, solarEpochMs) {
         val surfaceView = view ?: return@LaunchedEffect
         while (true) {
@@ -719,6 +728,18 @@ fun GlobeScreen(
                     dofEnabled = on
                     hudStore.setDofEnabled(on)
                     view?.setDofEnabled(on)
+                },
+                fieldLineV2Enabled = fieldLineV2,
+                onFieldLineV2Toggle = { on ->
+                    fieldLineV2 = on
+                    hudStore.setFieldLineV2Enabled(on)
+                    view?.setShowFieldLineV2(on)
+                },
+                mouthFunnelEnabled = mouthFunnel,
+                onMouthFunnelToggle = { on ->
+                    mouthFunnel = on
+                    hudStore.setMouthFunnelEnabled(on)
+                    view?.setMouthFunnel(on)
                 },
                 aurora3dEnabled = aurora3d,
                 onAurora3dToggle = { on ->

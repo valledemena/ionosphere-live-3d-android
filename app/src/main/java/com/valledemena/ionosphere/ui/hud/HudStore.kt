@@ -130,6 +130,23 @@ class HudStore internal constructor(
 
     fun isMagnetosphere3dEnabled(): Boolean = magnetosphere3dEnabled
 
+    // F10-r4N/O: lineas de campo v2 + overlay funnel. OFF por defecto.
+    @Volatile private var fieldLineV2Enabled = false
+
+    fun setFieldLineV2Enabled(show: Boolean) {
+        fieldLineV2Enabled = show
+    }
+
+    fun isFieldLineV2Enabled(): Boolean = fieldLineV2Enabled
+
+    @Volatile private var mouthFunnelEnabled = false
+
+    fun setMouthFunnelEnabled(show: Boolean) {
+        mouthFunnelEnabled = show
+    }
+
+    fun isMouthFunnelEnabled(): Boolean = mouthFunnelEnabled
+
     // F5: interruptor del viento solar 3D, apagado por defecto. Mismo patron
     // que [magnetosphere3dEnabled]: el panel lo presenta y el propietario de
     // la superficie lo propaga al renderer.
