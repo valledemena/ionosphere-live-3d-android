@@ -31,6 +31,7 @@ import com.valledemena.ionosphere.core.replayEpochMs
 import com.valledemena.ionosphere.core.solarEpochForScene
 import com.valledemena.ionosphere.core.sampledAt
 import com.valledemena.ionosphere.core.tick
+import com.valledemena.ionosphere.data.DataTtl
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.net.Outcome
 import com.valledemena.ionosphere.data.net.OkHttpHttpClient
@@ -42,6 +43,7 @@ import com.valledemena.ionosphere.render.SLICE_VISIBLE_DEFAULT
 import com.valledemena.ionosphere.render.SliceEndpoints
 import com.valledemena.ionosphere.render.SliceStatus
 import com.valledemena.ionosphere.ui.hud.HudEntry
+import com.valledemena.ionosphere.ui.hud.StalePolicy
 import com.valledemena.ionosphere.ui.hud.HudPanel
 import com.valledemena.ionosphere.ui.hud.HudStore
 import com.valledemena.ionosphere.ui.hud.ParkerPanel
@@ -284,12 +286,16 @@ fun GlobeScreen(
     LaunchedEffect(view, hudStore, wsprArcs3d) {
         val surfaceView = view ?: return@LaunchedEffect
         while (true) {
-            val spots = when (val o = hudStore?.wspr()?.outcome) {
-                is Outcome.Live -> o.value
-                is Outcome.Cached -> o.value
+            val wsprOutcome = hudStore?.wspr()?.outcome
+            val spots = when (wsprOutcome) {
+                is Outcome.Live -> wsprOutcome.value
+                is Outcome.Cached -> wsprOutcome.value
                 else -> null
             }
-            if (!wsprArcs3d || spots.isNullOrEmpty()) {
+            val wsprTooOld = StalePolicy.tooOld(
+                wsprOutcome, System.currentTimeMillis(), DataTtl.WSPR_MS,
+            )
+            if (!wsprArcs3d || wsprTooOld || spots.isNullOrEmpty()) {
                 surfaceView.setWsprSpots(emptyList())
             } else {
                 surfaceView.setWsprSpots(spots)
@@ -302,12 +308,15 @@ fun GlobeScreen(
     LaunchedEffect(view, hudStore, satellites3d) {
         val surfaceView = view ?: return@LaunchedEffect
         while (true) {
-            val tles = when (val o = hudStore?.tle()?.outcome) {
-                is Outcome.Live -> o.value
-                is Outcome.Cached -> o.value
+            val tleOutcome = hudStore?.tle()?.outcome
+            val tles = when (tleOutcome) {
+                is Outcome.Live -> tleOutcome.value
+                is Outcome.Cached -> tleOutcome.value
                 else -> null
             }
-            if (!satellites3d) {
+            // Cache caducada mas alla del margen de gracia: se limpia.
+            val tleTooOld = StalePolicy.tooOld(tleOutcome, System.currentTimeMillis(), DataTtl.TLE_MS)
+            if (!satellites3d || tleTooOld) {
                 surfaceView.setSatelliteStates(emptyList())
             } else if (!tles.isNullOrEmpty()) {
                 val nowMs = System.currentTimeMillis()
@@ -355,13 +364,17 @@ fun GlobeScreen(
     LaunchedEffect(view, hudStore) {
         val surfaceView = view ?: return@LaunchedEffect
         while (true) {
-            val sw = when (val o = hudStore?.kp()?.outcome) {
-                is Outcome.Live -> o.value
-                is Outcome.Cached -> o.value
+            val swOutcome = hudStore?.kp()?.outcome
+            val sw = when (swOutcome) {
+                is Outcome.Live -> swOutcome.value
+                is Outcome.Cached -> swOutcome.value
                 else -> null
             }
+            val windTooOld = StalePolicy.tooOld(
+                swOutcome, System.currentTimeMillis(), DataTtl.SPACE_WEATHER_MS,
+            )
             val wind = sw?.wind
-            if (wind == null || !wind.speed.isFinite() || !wind.density.isFinite() ||
+            if (windTooOld || wind == null || !wind.speed.isFinite() || !wind.density.isFinite() ||
                 !wind.bz.isFinite() || wind.speed <= 0.0 || wind.density < 0.0) {
                 surfaceView.setSolarWindParams(Float.NaN, Float.NaN, Float.NaN)
             } else {
@@ -380,10 +393,17 @@ fun GlobeScreen(
     LaunchedEffect(view, hudStore) {
         val surfaceView = view ?: return@LaunchedEffect
         while (true) {
-            val sw = when (val o = hudStore?.kp()?.outcome) {
-                is Outcome.Live -> o.value
-                is Outcome.Cached -> o.value
+            val swOutcome = hudStore?.kp()?.outcome
+            val sw = when (swOutcome) {
+                is Outcome.Live -> swOutcome.value
+                is Outcome.Cached -> swOutcome.value
                 else -> null
+            }
+            // Cache caducada mas alla del margen de gracia: sin forma.
+            if (StalePolicy.tooOld(swOutcome, System.currentTimeMillis(), DataTtl.SPACE_WEATHER_MS)) {
+                surfaceView.setMagnetosphereParams(Float.NaN, Float.NaN)
+                delay(2_000L)
+                continue
             }
             val wind = sw?.wind
             // density <= 0 => sin dato (el adapter rellena 0.0 por campos
@@ -404,12 +424,16 @@ fun GlobeScreen(
         val surfaceView = view ?: return@LaunchedEffect
         if (hudStore == null) return@LaunchedEffect
         while (true) {
-            val data = when (val o = hudStore.aurora()?.outcome) {
-                is Outcome.Live -> o.value
-                is Outcome.Cached -> o.value
+            val auroraOutcome = hudStore.aurora()?.outcome
+            val data = when (auroraOutcome) {
+                is Outcome.Live -> auroraOutcome.value
+                is Outcome.Cached -> auroraOutcome.value
                 else -> null
             }
-            if (data == null || data.cells.isEmpty()) {
+            val auroraTooOld = StalePolicy.tooOld(
+                auroraOutcome, System.currentTimeMillis(), DataTtl.AURORA_MS,
+            )
+            if (auroraTooOld || data == null || data.cells.isEmpty()) {
                 surfaceView.setAurora(null)
             } else {
                 surfaceView.setAurora(AuroraGeometry.cellsToGrid(data.cells), 72, 72)
