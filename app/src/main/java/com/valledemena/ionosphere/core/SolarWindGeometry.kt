@@ -29,6 +29,25 @@ object SolarWindGeometry {
     /** Estado del viento solar (mismas magnitudes que el desktop). */
     data class WindParams(val speedKms: Float, val densityCm3: Float, val bzNT: Float)
 
+    /**
+     * Contrato UNICO de "velocidad utilizable", compartido por la geometria y
+     * el panel Parker (antes cada uno repetia la condicion):
+     * finita y estrictamente positiva.
+     */
+    fun isUsableSpeed(speedKms: Double): Boolean = speedKms.isFinite() && speedKms > 0.0
+    fun isUsableSpeed(speedKms: Float): Boolean = isUsableSpeed(speedKms.toDouble())
+
+    /**
+     * Viento utilizable para dibujar: velocidad usable, densidad finita y no
+     * negativa, Bz finito. Con esto false NO se inventan flechas: la salida es
+     * vacia (la saneacion a defaults solo aplica a valores usables fuera de
+     * rango, nunca a datos invalidos).
+     */
+    fun isUsable(p: WindParams): Boolean =
+        isUsableSpeed(p.speedKms) &&
+            p.densityCm3.isFinite() && p.densityCm3 >= 0f &&
+            p.bzNT.isFinite()
+
     private const val FLOATS_PER_VERTEX = 6
     private const val PI_F = PI.toFloat()
 
@@ -85,6 +104,9 @@ object SolarWindGeometry {
      *   sube brillo) con semilla estable `frac(i*0.61803398875)`.
      */
     fun buildArrows(p: WindParams, count: Int = 24): FloatArray {
+        // Sin dato utilizable no hay flechas: no se inventa viento.
+        if (!isUsable(p)) return FloatArray(0)
+
         val n = count.coerceIn(0, ARROW_COUNT_MAX)
         if (n == 0) return FloatArray(0)
 

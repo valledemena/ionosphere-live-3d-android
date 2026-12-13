@@ -28,15 +28,27 @@ class SolarWindGeometryTest {
     }
 
     @Test
-    fun arrowsSurviveNonFiniteOrZeroWind() {
+    fun invalidWindDrawsNothing() {
+        // Contrato unico: dato invalido => salida vacia (no se inventan flechas).
         for (p in listOf(
             SolarWindGeometry.WindParams(Float.NaN, Float.NaN, Float.NaN),
-            SolarWindGeometry.WindParams(0f, 0f, 0f),
+            SolarWindGeometry.WindParams(0f, 5f, 0f),
             SolarWindGeometry.WindParams(-100f, -5f, Float.POSITIVE_INFINITY),
-            SolarWindGeometry.WindParams(1e9f, 1e9f, -1e9f),
+            SolarWindGeometry.WindParams(400f, -1f, 0f),
         )) {
-            checkBuffer("flechas extremas", SolarWindGeometry.buildArrows(p, 24))
+            assertTrue("sin flechas para $p",
+                SolarWindGeometry.buildArrows(p, 24).isEmpty())
+            assertTrue("no usable: $p", !SolarWindGeometry.isUsable(p))
         }
+    }
+
+    @Test
+    fun extremeButUsableWindIsClamped() {
+        checkBuffer("flechas extremas",
+            SolarWindGeometry.buildArrows(SolarWindGeometry.WindParams(1e9f, 1e9f, -1e9f), 24))
+        assertTrue(SolarWindGeometry.isUsable(SolarWindGeometry.WindParams(400f, 5f, -5f)))
+        assertTrue(SolarWindGeometry.isUsableSpeed(400f))
+        assertTrue(!SolarWindGeometry.isUsableSpeed(0f))
     }
 
     @Test

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.valledemena.ionosphere.core.ParkerGeometry
+import com.valledemena.ionosphere.core.SolarWindGeometry
 import com.valledemena.ionosphere.data.model.SpaceWeatherData
 import com.valledemena.ionosphere.data.net.Outcome
 import kotlinx.coroutines.delay
@@ -74,16 +75,16 @@ fun ParkerPanel(
                 fontSize = 14.sp,
             )
             Text(
-                text = if (speedKms != null && speedKms.isFinite() && speedKms > 0.0)
+                text = if (speedKms != null && SolarWindGeometry.isUsableSpeed(speedKms!!))
                     "v_sw ${speedKms.roundToInt()} km/s"
                 else
                     "Sin viento: no hay espiral",
-                color = if (speedKms != null && speedKms.isFinite() && speedKms > 0.0)
+                color = if (speedKms != null && SolarWindGeometry.isUsableSpeed(speedKms!!))
                     Color(0xFFFBBF24) else Color(0xFF64748B),
                 fontSize = 11.sp,
             )
 
-            val hasWind = speedKms != null && speedKms.isFinite() && speedKms > 0.0
+            val hasWind = speedKms != null && SolarWindGeometry.isUsableSpeed(speedKms)
             // placeholder declarado: sin viento no se dibuja la espiral
             val points = if (hasWind) ParkerGeometry.spiralPoints(speedKms) else FloatArray(0)
 
