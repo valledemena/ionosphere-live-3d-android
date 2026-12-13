@@ -164,6 +164,16 @@ class GlobeSurfaceView @JvmOverloads constructor(
         )
     }
 
+    /** F8 (depuracion): congela la rotacion para A/B exacto. */
+    fun setDebugFrozenRotation(frozen: Boolean) {
+        renderer.setDebugFrozenRotation(frozen)
+    }
+
+    /** F8 (depuracion): distancia de camara en R_E. */
+    fun setCameraDistanceRe(d: Float) {
+        renderer.setCameraDistance(d)
+    }
+
     /** F5: enciende o apaga el viento solar 3D (por defecto apagado). */
     fun setShowSolarWind(show: Boolean) {
         renderer.setShowSolarWind(show)

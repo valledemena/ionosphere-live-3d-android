@@ -1,5 +1,6 @@
 package com.valledemena.ionosphere
 
+import android.content.pm.ApplicationInfo
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -38,6 +39,10 @@ class MainActivity : ComponentActivity() {
     private val pointSizeState = mutableStateOf(11f)
     private val replaySettingsState = mutableStateOf(ReplaySettings())
 
+    /** F8 (depuracion): los extras de revision solo se aceptan en debug. */
+    private val isDebuggable: Boolean
+        get() = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -53,7 +58,24 @@ class MainActivity : ComponentActivity() {
         // Grafo HUD R3.3: http + cache + 3 adapters + store. Solo foreground:
         // start en ON_START, stop en ON_STOP (contrato de datos s5).
         val hudStore = buildHudStore()
+        // F8 (depuracion, solo debug): permite encender capas y fijar el zoom
+        // desde adb para las comprobaciones en dispositivo:
+        //   adb shell am start -n <pkg>/.MainActivity --es layers aurora,mag \
+        //       --es zoom 25
+        val debugLayers: Set<String> =
+            if (isDebuggable) {
+                intent.getStringExtra("layers")?.split(',')
+                    ?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+            } else {
+                emptySet()
+            }
+        val debugZoom: Float? =
+            if (isDebuggable) intent.getStringExtra("zoom")?.toFloatOrNull() else null
+        val debugFrozen: Boolean =
+            isDebuggable && intent.getStringExtra("frozen") == "1"
         applySavedHudFlags(hudStore)   // F7 P2 (B5): persistencia de flags del HUD
+        // Los extras de depuracion mandan sobre lo guardado (solo debug).
+        if (debugLayers.isNotEmpty()) applyDebugLayers(hudStore, debugLayers)
         pointSizeState.value = readPointSize()
         replaySettingsState.value = readReplaySettings()
         lifecycle.addObserver(
@@ -73,6 +95,8 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
                     GlobeScreen(
+                        initialZoom = debugZoom,
+                        initialFrozen = debugFrozen,
                         atmoSteps = atmoSteps,
                         atmoLightSteps = atmoLightSteps,
                         hudStore = hudStore,
@@ -104,6 +128,24 @@ class MainActivity : ComponentActivity() {
      * Sin Context en HudStore, se hace aqui: aplicar al crear y guardar en
      * ON_STOP. Los flags son preferencias de usuario, no datos.
      */
+    /** F8 (depuracion): enciende las capas pedidas por adb antes de componer. */
+    private fun applyDebugLayers(store: HudStore, layers: Set<String>) {
+        if ("aurora" in layers) store.setAurora3dEnabled(true)
+        if ("mag" in layers) store.setMagnetosphere3dEnabled(true)
+        if ("wind" in layers) store.setSolarWind3dEnabled(true)
+        if ("hf" in layers) store.setHfTrace3dEnabled(true)
+        if ("sats" in layers) store.setSatellites3dEnabled(true)
+        if ("wspr" in layers) store.setWsprArcs3dEnabled(true)
+        if ("parker" in layers) store.setParkerPanelEnabled(true)
+        if ("voyager" in layers) store.setVoyagerPanelEnabled(true)
+        if ("geo" in layers) store.setGeoPanelEnabled(true)
+        if ("solar" in layers) store.setSolarImagePanelEnabled(true)
+        if ("grade" in layers) {
+            store.setGradeEnabled(true)
+            store.setGradeParams(0.35f, 0.05f, 0.005f)
+        }
+    }
+
     private fun applySavedHudFlags(store: HudStore) {
         val p = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         store.setAurora3dEnabled(p.getBoolean(KEY_AURORA3D, false))

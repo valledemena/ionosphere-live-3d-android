@@ -450,7 +450,7 @@ class GlobeRenderer(
         }
 
         Matrix.setIdentityM(model, 0)
-        if (!frozenModel) {
+        if (!frozenModel && !debugFrozenRotation) {
             Matrix.rotateM(model, 0, -23.4f, 0f, 0f, 1f)   // inclinación axial declarada
         }
         // Sol real (UTC) en el marco de la textura; se pasa a mundo con la
@@ -1185,6 +1185,20 @@ class GlobeRenderer(
      * F4: enciende/apaga la capa de magnetosfera 3D. Por defecto apagada. Solo
      * dibuja con parametros finitos presentes (`setMagnetosphereParams`).
      */
+    /** F8 (depuracion): fija la distancia de camara en R_E (clamp del renderer). */
+    /** Pruebas en dispositivo: congela la rotacion para un A/B exacto. */
+    fun setDebugFrozenRotation(frozen: Boolean) {
+        debugFrozenRotation = frozen
+        requestFrame()
+    }
+
+    @Volatile private var debugFrozenRotation = false
+
+    fun setCameraDistance(d: Float) {
+        camera.setDistance(d)
+        requestFrame()
+    }
+
     fun setShowMagnetosphere(show: Boolean) {
         if (magnetosphere3dEnabled == show) return
         magnetosphere3dEnabled = show

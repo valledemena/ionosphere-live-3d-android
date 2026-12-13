@@ -81,6 +81,10 @@ fun GlobeScreen(
     onPointSizeChange: (Float) -> Unit = {},
     replaySettings: ReplaySettings = ReplaySettings(),
     onReplayChange: (ReplaySettings) -> Unit = {},
+    // F8 (depuracion, solo debug): zoom inicial en R_E desde adb.
+    initialZoom: Float? = null,
+    // F8 (depuracion, solo debug): congela la rotacion para A/B exacto.
+    initialFrozen: Boolean = false,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var view by remember { mutableStateOf<GlobeSurfaceView?>(null) }
@@ -216,6 +220,16 @@ fun GlobeScreen(
 
     LaunchedEffect(view) {
         view?.onStationPick = { code -> selectedCode = code }
+    }
+
+    LaunchedEffect(view, initialZoom) {
+        val surfaceView = view ?: return@LaunchedEffect
+        if (initialZoom != null) surfaceView.setCameraDistanceRe(initialZoom)
+    }
+
+    LaunchedEffect(view, initialFrozen) {
+        val surfaceView = view ?: return@LaunchedEffect
+        if (initialFrozen) surfaceView.setDebugFrozenRotation(true)
     }
     LaunchedEffect(view, displayData) {
         view?.setStations(displayData)

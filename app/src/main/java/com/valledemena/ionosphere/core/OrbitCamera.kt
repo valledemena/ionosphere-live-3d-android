@@ -87,6 +87,12 @@ class OrbitCamera(initialDistance: Float = INITIAL_DISTANCE) {
     @Synchronized
     fun distance(): Float = distance
 
+    /** Fija la distancia (clamp a los limites declarados). Depuracion/pruebas. */
+    fun setDistance(d: Float) {
+        if (!d.isFinite()) return
+        distance = d.coerceIn(minDistance, maxDistance)
+    }
+
     @Synchronized
     fun pitchDegrees(): Float = Math.toDegrees(pitchRad.toDouble()).toFloat()
 

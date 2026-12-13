@@ -175,9 +175,13 @@ object AuroraGeometry {
         val norm = intensityNorm(intensity)
         val t = ((norm - 0.35f) / 0.65f).coerceIn(0f, 1f)
         val s = t * t * (3f - 2f * t) // smoothstep
-        out[offset + 3] = (0.10f + 0.90f * s) * norm
-        out[offset + 4] = (1.00f - 0.88f * s) * norm
-        out[offset + 5] = (0.35f - 0.17f * s) * norm
+        // Grado visual DECLARADO: la intensidad lineal (p/40) dejaba el ovalo
+        // casi invisible con actividad baja (p=11 -> 0.275). sqrt comprime el
+        // rango sin inventar actividad (0 sigue 0, 1 sigue 1).
+        val vis = kotlin.math.sqrt(norm)
+        out[offset + 3] = (0.10f + 0.90f * s) * vis
+        out[offset + 4] = (1.00f - 0.88f * s) * vis
+        out[offset + 5] = (0.35f - 0.17f * s) * vis
         return offset + FLOATS_PER_VERTEX
     }
 
