@@ -1,8 +1,7 @@
 # R4 Slice E — Gate de validación (FPS + halo)
 
-**Estado:** arrancado el 2026-11-11. Commit candidato local; E0/E3 PASS en el
-checker, E1/E2 pendientes de medición y S10/W11 pendientes de evidencia.
-Sin push hasta completar los gates.
+**Estado:** medido el 2026-11-11. Commit candidato local `eec186a`; E0/E1/E3 PASS
+y E2 **FAIL** en el Mi 10 Lite. Sin push hasta la decisión del responsable del proyecto/GLM.
 
 **Base:** `main @ bfea5d8` · rama de trabajo `feat/r4-e-gates`
 **Instrumento:** `R4_DISPLAY_CHECK_v3.py` v3 congelada, sha256
@@ -16,15 +15,15 @@ Sin push hasta completar los gates.
 | Check | Estado actual | Evidencia / criterio |
 |---|---|---|
 | **E0** sin código de producción | **PASS (checker, commit candidato)** | El diff contra `bfea5d8` solo contiene `docs/r4/`; `app/src/main/` = 0 rutas. |
-| **E1** gate FPS | **PENDIENTE** | Requiere 6 ventanas `avg_fps >= 29`, preset `16/6` y método `dumpsys SurfaceFlinger --latency` sobre el APK del SHA exacto. |
-| **E2** gate halo | **PENDIENTE** | Requiere captura 610×620 DPR1, 720 ángulos/15°, THIN 258–278, DEEP 262–287, limbo [75,225), `delta_B >= 3` lineales. |
+| **E1** gate FPS | **PASS** | 6/6 ventanas >= 29: 29.55, 29.85, 29.90, 29.88, 29.93, 29.91; preset 16/6, BLAST `--latency`; `work/fps-eec186a.json`. |
+| **E2** gate halo | **FAIL** | 610×620, THIN mínimo **1.74** < 3 (12/4); 1.79 con 16/6. `work/halo-eec186a.json`; no se fuerza el umbral. |
 | **E3** informe `docs/r4/` | **PASS (checker, commit candidato)** | Este informe, `R4_RISK_AND_DECISIONS.md` y `tools/w11-metric.py` (3 ficheros). |
 
-Checker v3 selector E sobre el commit candidato: **46/50 PASS**, `NO FIRME`. E0 y E3
-PASS; E1/E2 sin evidencia; S10 (CI del SHA exacto) y W11 (comparativa) también
-pendientes de la evidencia que se producirá tras la medición y el push.
-No se declara E FIRME ni se simulan E1/E2. El Slice E no toca `app/src/main`:
-es medición, evidencia y documentación.
+Checker v3 selector E sobre el commit candidato: **47/50 PASS**, `NO FIRME`.
+E0/E1/E3 PASS; E2 FAIL (1.74); S10 (CI del SHA exacto) y W11 (comparativa)
+siguen pendientes de la evidencia de push. No se declara E FIRME ni se fuerza
+el umbral. El Slice E no toca `app/src/main`: es medición, evidencia y
+documentación.
 
 ## 2. E0 — frontera de producción
 
@@ -120,13 +119,35 @@ instrumento sobre el SHA final.
    `head_sha` final.
 4. Push + PR del SHA final; CI 3/3 del SHA exacto.
 5. GLM ejecuta el instrumento v3 selector E; después, device gate humano de
-   David y cierre global R4. Si un gate falla, se reporta: no se fuerza el
+   el responsable del proyecto y cierre global R4. Si un gate falla, se reporta: no se fuerza el
    umbral.
 
 ## 7. Limitaciones actuales
 
-- E1/E2 no se pueden cerrar sin el Mi 10 Lite y el APK del SHA exacto.
-- Commit candidato local; checker **46/50**, sin push hasta completar E1/E2.
-- E0/E3 PASS; E1/E2 y S10/W11 son los pendientes reales, no fallos de código.
-- El SHA cambiará con el `--amend` que incorpora las tablas medidas; las
-  evidencias se nombrarán con el SHA final.
+- E1 medido y PASS en el Mi 10 Lite; E2 medido y **FAIL** (1.74; 1.79 con 16/6).
+- Commit candidato local; checker **47/50**, sin push hasta la decisión sobre E2.
+- E0/E1/E3 PASS; E2 es un fallo de medición, no de código; S10/W11 pendientes.
+- El SHA cambiará si se enmienda el informe; las evidencias deberán re-medirse
+  con el SHA final.
+
+## 8. Resultado de la medición E2 (2026-11-11)
+
+- **Entorno:** Mi 10 Lite (M2002J9G, Android 12), tarea freeform de 610×766 px
+  exteriores; el framebuffer capturado por `glReadPixels` es **610×620**.
+  `wm size`/`wm density` siguen bloqueados por MIUI, así que la densidad no se
+  pudo fijar a 160; la captura es 610×620 sin reescalado y el centro/limbo
+  coinciden con W11D (centroide ~305, 309.4; limbo ~257 px).
+- **ON/OFF:** `measure.json` de W11 (misma cámara, sol, fov 42, modelo identity,
+  bloom false). Por defecto el renderer queda en `atmo 12/4`; también se midió
+  el preset `16/6` como diagnóstico.
+- **THIN 12/4:** `[32.98, 43.37, 53.79, 53.51, 50.11, 42.25, 29.83, 17.22,
+  8.31, 1.74]` -> mínimo **1.74** (<3).
+- **THIN 16/6:** mínimo **1.79** (<3).
+- **DEEP 12/4:** `[14.65, 19.32, 22.35, 23.57, 22.72, 20.07, 14.06, 7.64,
+  2.87, 0.20]` (reporte, sin gate).
+- **Referencia W11D:** las capturas del emulador a 610×620 dieron THIN mínimo
+  5.17; el Mi 10 Lite queda por debajo del umbral en el sector 210–225.
+- **Conclusión:** E2 **NO CUMPLE**. No se ajusta el umbral ni se sustituye la
+  captura. Evidencias: `work/e2-eec186a-on.png`,
+  `work/e2-eec186a-off.png`, `work/metric-e2-eec186a.json` y
+  `work/halo-eec186a.json`.
