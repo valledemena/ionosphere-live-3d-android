@@ -67,6 +67,7 @@ class PostProcessChain(
     private var uGradeGrain = -1
     private var uGradeCa = -1
     private var uGradeTime = -1
+    private var uGradeResolution = -1
 
     private var ready = false
 
@@ -150,6 +151,7 @@ class PostProcessChain(
             uGradeGrain = GLES20.glGetUniformLocation(gradeProgram, "uGrain")
             uGradeCa = GLES20.glGetUniformLocation(gradeProgram, "uCa")
             uGradeTime = GLES20.glGetUniformLocation(gradeProgram, "uTimeSec")
+            uGradeResolution = GLES20.glGetUniformLocation(gradeProgram, "uResolution")
 
             val a = makeTarget(bloomWidth, bloomHeight)
             bloomFboA = a[0]
@@ -277,6 +279,7 @@ class PostProcessChain(
             GLES20.glUniform1f(uGradeGrain, gradeGrain)
             GLES20.glUniform1f(uGradeCa, gradeCa)
             GLES20.glUniform1f(uGradeTime, gradeTimeSec)
+            GLES20.glUniform2f(uGradeResolution, width.toFloat(), height.toFloat())
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
 

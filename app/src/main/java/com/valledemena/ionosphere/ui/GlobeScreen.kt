@@ -257,7 +257,9 @@ fun GlobeScreen(
     LaunchedEffect(view, gradeEnabled, gradeVignette, gradeGrain, gradeCa) {
         val surfaceView = view ?: return@LaunchedEffect
         surfaceView.setGradeEnabled(gradeEnabled)
-        surfaceView.setGrade(gradeVignette, gradeGrain, gradeCa)
+        // Sliders 0..1 (UI) -> magnitudes del desktop: grano 0..0.15 y CA
+        // 0..0.02 (con 0..1 directo la CA desplazaba media pantalla).
+        surfaceView.setGrade(gradeVignette, gradeGrain * 0.15f, gradeCa * 0.02f)
         while (gradeEnabled) {
             surfaceView.setGradeTime(System.currentTimeMillis() / 1000f)
             delay(66L)   // ~15 fps para el grano animado

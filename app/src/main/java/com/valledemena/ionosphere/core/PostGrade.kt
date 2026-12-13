@@ -54,11 +54,13 @@ object PostGrade {
      * a (0.5, 0.5) (aspecto 1, ver cabecera) y el resultado acotado a [0, 1].
      * UV o cantidad no finitos -> 1 (neutro).
      */
-    fun vignetteFactor(u: Float, v: Float, amount: Float): Float {
+    fun vignetteFactor(u: Float, v: Float, amount: Float, aspect: Float = 1f): Float {
         if (!u.isFinite() || !v.isFinite() || !amount.isFinite()) return 1f
         val a = clamp01(amount)
         if (a == 0f) return 1f
-        val dx = u - 0.5f
+        // Aspecto como el desktop: length((uv-0.5) * vec2(aspect, 1)).
+        val asp = if (aspect.isFinite() && aspect > 0f) aspect else 1f
+        val dx = (u - 0.5f) * asp
         val dy = v - 0.5f
         val d = sqrt(dx * dx + dy * dy)
         return (1f - a * smoothstep(VIGNETTE_EDGE0, VIGNETTE_EDGE1, d)).coerceIn(0f, 1f)
@@ -69,10 +71,13 @@ object PostGrade {
      * `fract(sin((u + t)*12.9898 + (v + t)*78.233) * 43758.5453) - 0.5`
      * (resolucion 1 declarada). Entradas no finitas -> 0.
      */
-    fun grainOffset(u: Float, v: Float, timeSec: Float): Float {
+    fun grainOffset(u: Float, v: Float, timeSec: Float, resX: Float = 1f, resY: Float = 1f): Float {
         if (!u.isFinite() || !v.isFinite() || !timeSec.isFinite()) return 0f
         val t = max(0f, timeSec)
-        val h = sin((u + t) * GRAIN_X + (v + t) * GRAIN_Y) * GRAIN_SCALE
+        // Escala de pixel como el desktop: dot(uv * resolucion + t, vec2(...)).
+        val sx = if (resX.isFinite() && resX > 0f) resX else 1f
+        val sy = if (resY.isFinite() && resY > 0f) resY else 1f
+        val h = sin((u * sx + t) * GRAIN_X + (v * sy + t) * GRAIN_Y) * GRAIN_SCALE
         val n = h - floor(h)
         return (n - 0.5f).coerceIn(-0.5f, 0.5f)
     }
