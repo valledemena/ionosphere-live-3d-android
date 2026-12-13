@@ -172,6 +172,24 @@ class HudStore internal constructor(
 
     fun isWsprArcs3dEnabled(): Boolean = wsprArcs3dEnabled
 
+    // F10-r1A: cinturones de Van Allen 3D, apagado por defecto.
+    @Volatile private var vanAllenLayerEnabled = false
+
+    fun setVanAllenLayerEnabled(show: Boolean) {
+        vanAllenLayerEnabled = show
+    }
+
+    fun isVanAllenLayerEnabled(): Boolean = vanAllenLayerEnabled
+
+    // F10-r1B: overlays geospace (anillo Dst + greyline), apagado por defecto.
+    @Volatile private var geoOverlayEnabled = false
+
+    fun setGeoOverlayEnabled(show: Boolean) {
+        geoOverlayEnabled = show
+    }
+
+    fun isGeoOverlayEnabled(): Boolean = geoOverlayEnabled
+
     // F7: estado del grade (vigneta/grano/CA). Estetico, no fisico. El toggle
     // apagado por defecto; los 3 valores 0..1 con signo neutro en 0.
     @Volatile private var gradeEnabled = false
@@ -194,6 +212,16 @@ class HudStore internal constructor(
     fun gradeVignette(): Float = gradeVignette
     fun gradeGrain(): Float = gradeGrain
     fun gradeCa(): Float = gradeCa
+
+    // F10-r1C: bloom por cadena mip, apagado por defecto. Con OFF la salida
+    // post-proceso es identica a la actual.
+    @Volatile private var bloomMipsEnabled = false
+
+    fun setBloomMipsEnabled(enabled: Boolean) {
+        bloomMipsEnabled = enabled
+    }
+
+    fun isBloomMipsEnabled(): Boolean = bloomMipsEnabled
 
     // F7b: panel 2D de la espiral de Parker, apagado por defecto. Es una
     // ventana de diagnostico (esquematica, estetica), no una capa 3D.

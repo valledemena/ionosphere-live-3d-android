@@ -182,6 +182,31 @@ class GlobeSurfaceView @JvmOverloads constructor(
         )
     }
 
+    /** F10 ronda 1: enciende/apaga los cinturones de Van Allen. */
+    fun setShowVanAllen(show: Boolean) {
+        renderer.setShowVanAllen(show)
+    }
+
+    /** F10 ronda 1: Kp para la posicion de los cinturones. */
+    fun setVanAllenParams(kp: Double) {
+        renderer.setVanAllenParams(kp)
+    }
+
+    /** F10 ronda 1: enciende/apaga los overlays Geospace (Dst + greyline). */
+    fun setShowGeoOverlay(show: Boolean) {
+        renderer.setShowGeoOverlay(show)
+    }
+
+    /** F10 ronda 1: Dst (nT) y direccion solar para los overlays. */
+    fun setGeoOverlayParams(dstNT: Double, sunDir: FloatArray) {
+        renderer.setGeoOverlayParams(dstNT, sunDir)
+    }
+
+    /** F10 ronda 1: bloom por cadena mip. */
+    fun setBloomMipsEnabled(enabled: Boolean) {
+        renderer.setBloomMipsEnabled(enabled)
+    }
+
     /** F8 (depuracion): congela la rotacion para A/B exacto. */
     fun setDebugFrozenRotation(frozen: Boolean) {
         renderer.setDebugFrozenRotation(frozen)

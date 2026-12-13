@@ -121,6 +121,10 @@ fun GlobeScreen(
     var wsprArcs3d by remember {
         mutableStateOf(hudStore?.isWsprArcs3dEnabled() ?: false)
     }
+    // F10 ronda 1: Van Allen, overlays Geospace y bloom mips (estado en HudStore).
+    var vanAllenLayer by remember { mutableStateOf(hudStore?.isVanAllenLayerEnabled() ?: false) }
+    var geoOverlay by remember { mutableStateOf(hudStore?.isGeoOverlayEnabled() ?: false) }
+    var bloomMips by remember { mutableStateOf(hudStore?.isBloomMipsEnabled() ?: false) }
     // F7: grade de salida (vigneta/grano/CA), estetico. Estado canonico en HudStore.
     var gradeEnabled by remember { mutableStateOf(hudStore?.isGradeEnabled() ?: false) }
     var gradeVignette by remember { mutableStateOf(hudStore?.gradeVignette() ?: 0f) }
@@ -451,6 +455,40 @@ fun GlobeScreen(
         }
     }
 
+    // F10 ronda 1: Van Allen (Kp), overlays Geospace (Dst + sol) y bloom mips.
+    LaunchedEffect(view, vanAllenLayer) {
+        view?.setShowVanAllen(vanAllenLayer)
+    }
+    LaunchedEffect(view, geoOverlay) {
+        view?.setShowGeoOverlay(geoOverlay)
+    }
+    LaunchedEffect(view, bloomMips) {
+        view?.setBloomMipsEnabled(bloomMips)
+    }
+    LaunchedEffect(view, hudStore, solarEpochMs) {
+        val surfaceView = view ?: return@LaunchedEffect
+        while (true) {
+            val swOutcome = hudStore?.kp()?.outcome
+            val sw = when (swOutcome) {
+                is Outcome.Live -> swOutcome.value
+                is Outcome.Cached -> swOutcome.value
+                else -> null
+            }
+            if (!StalePolicy.tooOld(swOutcome, System.currentTimeMillis(), DataTtl.SPACE_WEATHER_MS)) {
+                surfaceView.setVanAllenParams(sw?.kp?.now ?: 0.0)
+            }
+            val dstOutcome = hudStore?.dst()?.outcome
+            val dst = when (dstOutcome) {
+                is Outcome.Live -> dstOutcome.value.now
+                is Outcome.Cached -> dstOutcome.value.now
+                else -> Double.NaN
+            }
+            val sun = SolarPosition.directionAt(solarEpochMs ?: nowMs)
+            surfaceView.setGeoOverlayParams(dst, floatArrayOf(sun[0].toFloat(), sun[1].toFloat(), sun[2].toFloat()))
+            delay(2_000L)
+        }
+    }
+
     // F3: alimenta la aurora 3D con la rejilla Ovation real (sin dato no dibuja).
     LaunchedEffect(view, hudStore) {
         val surfaceView = view ?: return@LaunchedEffect
@@ -625,6 +663,24 @@ fun GlobeScreen(
                 volumeStatus = volumeStatus,
                 onVolumeToggle = { volumeOn = it },
                 onVolumeMode = { volumeMode = it },
+                vanAllenLayerEnabled = vanAllenLayer,
+                onVanAllenToggle = { on ->
+                    vanAllenLayer = on
+                    hudStore.setVanAllenLayerEnabled(on)
+                    view?.setShowVanAllen(on)
+                },
+                geoOverlayEnabled = geoOverlay,
+                onGeoOverlayToggle = { on ->
+                    geoOverlay = on
+                    hudStore.setGeoOverlayEnabled(on)
+                    view?.setShowGeoOverlay(on)
+                },
+                bloomMipsEnabled = bloomMips,
+                onBloomMipsToggle = { on ->
+                    bloomMips = on
+                    hudStore.setBloomMipsEnabled(on)
+                    view?.setBloomMipsEnabled(on)
+                },
                 aurora3dEnabled = aurora3d,
                 onAurora3dToggle = { on ->
                     aurora3d = on

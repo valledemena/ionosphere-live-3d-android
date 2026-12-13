@@ -109,6 +109,12 @@ fun HudPanel(
     onGeoPanelToggle: (Boolean) -> Unit = {},
     solarImagePanelEnabled: Boolean = false,
     onSolarImagePanelToggle: (Boolean) -> Unit = {},
+    vanAllenLayerEnabled: Boolean = false,
+    onVanAllenToggle: (Boolean) -> Unit = {},
+    geoOverlayEnabled: Boolean = false,
+    onGeoOverlayToggle: (Boolean) -> Unit = {},
+    bloomMipsEnabled: Boolean = false,
+    onBloomMipsToggle: (Boolean) -> Unit = {},
 ) {
     var kpEntry by remember { mutableStateOf(store.kp()) }
     var dstEntry by remember { mutableStateOf(store.dst()) }
@@ -173,7 +179,10 @@ fun HudPanel(
                         hfOn = hfTrace3dEnabled, onHfToggle = onHfTrace3dToggle,
                         satOn = satellites3dEnabled, onSatToggle = onSatellites3dToggle,
                         wsprOn = wsprArcs3dEnabled, onWsprToggle = onWsprArcs3dToggle,
+                        vanAllenOn = vanAllenLayerEnabled, onVanAllenToggle = onVanAllenToggle,
+                        geoOverlayOn = geoOverlayEnabled, onGeoOverlayToggle = onGeoOverlayToggle,
                         gradeOn = gradeEnabled, onGradeToggle = onGradeEnabledToggle,
+                        bloomMipsOn = bloomMipsEnabled, onBloomMipsToggle = onBloomMipsToggle,
                         gradeVignette = gradeVignette, gradeGrain = gradeGrain, gradeCa = gradeCa,
                         onGradeVignette = onGradeVignette, onGradeGrain = onGradeGrain, onGradeCa = onGradeCa,
                         parkerOn = parkerPanelEnabled, onParkerToggle = onParkerPanelToggle,
@@ -208,7 +217,10 @@ private fun MenuSections(
     hfOn: Boolean, onHfToggle: (Boolean) -> Unit,
     satOn: Boolean, onSatToggle: (Boolean) -> Unit,
     wsprOn: Boolean, onWsprToggle: (Boolean) -> Unit,
+    vanAllenOn: Boolean, onVanAllenToggle: (Boolean) -> Unit,
+    geoOverlayOn: Boolean, onGeoOverlayToggle: (Boolean) -> Unit,
     gradeOn: Boolean, onGradeToggle: (Boolean) -> Unit,
+    bloomMipsOn: Boolean, onBloomMipsToggle: (Boolean) -> Unit,
     gradeVignette: Float, gradeGrain: Float, gradeCa: Float,
     onGradeVignette: (Float) -> Unit, onGradeGrain: (Float) -> Unit, onGradeCa: (Float) -> Unit,
     parkerOn: Boolean, onParkerToggle: (Boolean) -> Unit,
@@ -244,9 +256,14 @@ private fun MenuSections(
             SatellitesSection(satOn, onSatToggle)
             LayerStatusLine("wspr", wsprOn, store.wspr() != null)
             WsprArcsSection(wsprOn, onWsprToggle)
+            LayerStatusLine("van allen", vanAllenOn, hasData = false)
+            PanelToggleSection("van allen", vanAllenOn, onVanAllenToggle)
+            LayerStatusLine("overlays", geoOverlayOn, hasData = false)
+            PanelToggleSection("overlays", geoOverlayOn, onGeoOverlayToggle)
         },
         MenuGroup.Group.POST to {
             GradeSection(gradeOn, onGradeToggle, gradeVignette, gradeGrain, gradeCa, onGradeVignette, onGradeGrain, onGradeCa)
+            PanelToggleSection("bloom mips", bloomMipsOn, onBloomMipsToggle)
         },
         MenuGroup.Group.RADIO to {
             // F9: matriz de bandas del circuito HF (LUF/MUF desde HudStore).

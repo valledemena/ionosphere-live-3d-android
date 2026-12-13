@@ -44,6 +44,15 @@ class PostProcessChain(
     private var ldrTex = 0
     private var gradeFbo = 0
     private var gradeTex = 0
+    // Mip downs: nivel i a res bloomWidth/2^(i+1) (1/4, 1/8, 1/16 del HDR).
+    private val mipA = IntArray(MIP_LEVELS)
+    private val mipTexA = IntArray(MIP_LEVELS)
+    private val mipB = IntArray(MIP_LEVELS)
+    private val mipTexB = IntArray(MIP_LEVELS)
+    private val mipW = IntArray(MIP_LEVELS)
+    private val mipH = IntArray(MIP_LEVELS)
+    private var mipCombineFbo = 0
+    private var mipCombineTex = 0
 
     private val bloomWidth = maxOf(1, width / 2)
     private val bloomHeight = maxOf(1, height / 2)
@@ -69,6 +78,13 @@ class PostProcessChain(
     private var uGradeTime = -1
     private var uGradeResolution = -1
 
+    // ---- Bloom por cadena mip (F10-r1C): 3 down + subida aditiva ----
+    private var mipCombineProgram = 0
+    private var uCombScene = -1
+    private var uCombM0 = -1
+    private var uCombM1 = -1
+    private var uCombM2 = -1
+
     private var ready = false
 
     /** Interruptor del pase de grade (estetico, no fisico). OFF por defecto. */
@@ -80,6 +96,16 @@ class PostProcessChain(
 
     /** Ganancia del bloom en el tone map; 0 lo apaga para la medicion W11. */
     var bloomStrength: Float = BloomPass.STRENGTH
+
+    /**
+     * F10-r1C: bloom por cadena mip (3 down 1/4,1/8,1/16 + subida aditiva sobre
+     * el bloom base 1/2). OFF por defecto; con OFF la salida es identica.
+     */
+    private var bloomMipsEnabled = false
+
+    fun setBloomMipsEnabled(enabled: Boolean) {
+        bloomMipsEnabled = enabled
+    }
 
     /**
      * Enciende/apaga el pase de grade (estetico, no fisico). OFF por defecto.
@@ -153,6 +179,13 @@ class PostProcessChain(
             uGradeTime = GLES20.glGetUniformLocation(gradeProgram, "uTimeSec")
             uGradeResolution = GLES20.glGetUniformLocation(gradeProgram, "uResolution")
 
+            // F10-r1C: programa de combina aditiva de los 3 mips sobre el bloom.
+            mipCombineProgram = ShaderProgram.create(QUAD_VERT, MIP_COMBINE_FRAGMENT)
+            uCombScene = GLES20.glGetUniformLocation(mipCombineProgram, "uScene")
+            uCombM0 = GLES20.glGetUniformLocation(mipCombineProgram, "uM0")
+            uCombM1 = GLES20.glGetUniformLocation(mipCombineProgram, "uM1")
+            uCombM2 = GLES20.glGetUniformLocation(mipCombineProgram, "uM2")
+
             val a = makeTarget(bloomWidth, bloomHeight)
             bloomFboA = a[0]
             bloomTexA = a[1]
@@ -165,6 +198,19 @@ class PostProcessChain(
             val g = makeTarget(width, height)
             gradeFbo = g[0]
             gradeTex = g[1]
+
+            // F10-r1C: mip downs (1/4, 1/8, 1/16 del HDR) + combine aditivo (1/2).
+            for (i in 0 until MIP_LEVELS) {
+                mipW[i] = maxOf(1, bloomWidth / (1 shl (i + 1)))
+                mipH[i] = maxOf(1, bloomHeight / (1 shl (i + 1)))
+                val a = makeTarget(mipW[i], mipH[i])
+                mipA[i] = a[0]; mipTexA[i] = a[1]
+                val b = makeTarget(mipW[i], mipH[i])
+                mipB[i] = b[0]; mipTexB[i] = b[1]
+            }
+            val comb = makeTarget(bloomWidth, bloomHeight)
+            mipCombineFbo = comb[0]
+            mipCombineTex = comb[1]
 
             ready = bloomFboA != 0 && bloomFboB != 0 && ldrFbo != 0 && gradeFbo != 0
         } catch (e: Throwable) {
@@ -250,6 +296,9 @@ class PostProcessChain(
         GLES20.glUniform2f(GLES20.glGetUniformLocation(verticalProgram, "uDirection"), vertical[0], vertical[1])
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
+        // F10-r1C: bloom por cadena mip (3 down + subida aditiva).
+        val bloomTex = runMipBloom(bloomTexA)
+
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ldrFbo)
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(toneProgram)
@@ -257,7 +306,7 @@ class PostProcessChain(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sceneTex)
         GLES20.glUniform1i(uToneScene, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexA)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bloomTex)
         GLES20.glUniform1i(uToneBloom, 1)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1f(uToneBloomStrength, bloomStrength)
@@ -317,15 +366,79 @@ class PostProcessChain(
         if (blendWas) GLES20.glEnable(GLES20.GL_BLEND) else GLES20.glDisable(GLES20.GL_BLEND)
     }
 
+    /**
+     * F10-r1C: si `bloomMipsEnabled`, calcula 3 mip downs (1/4,1/8,1/16) con
+     * blur separado (H luego V) y hace la subida aditiva sobre el bloom base
+     * (1/2) en [mipCombineTex]. Sin el flag devuelve [sourceTex] (identidad).
+     */
+    private fun runMipBloom(sourceTex: Int): Int {
+        if (!bloomMipsEnabled) return sourceTex
+        if (!ready) return sourceTex
+
+        // Down+blur por nivel: H de prev -> mipA, V de mipA -> mipB (blur, no
+        // toca GL_ state del frame). La resolucion menor se logra con el
+        // viewport 1/2 y direccion de blur sobre el tex de arriba.
+        var prevTex = sourceTex
+        var prevW = bloomWidth
+        var prevH = bloomHeight
+        for (i in 0 until MIP_LEVELS) {
+            // H pass: fuente = prevTex, destino = mipA[i] (mitad).
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, mipA[i])
+            GLES20.glViewport(0, 0, mipW[i], mipH[i])
+            GLES20.glUseProgram(horizontalProgram)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, prevTex)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(horizontalProgram, "uScene"), 0)
+            val h = BloomPass.horizontalDirection(1f / prevW)
+            GLES20.glUniform2f(uBlurDirection, h[0], h[1])
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+            // V pass: fuente = mipA[i], destino = mipB[i].
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, mipB[i])
+            GLES20.glUseProgram(verticalProgram)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mipTexA[i])
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(verticalProgram, "uScene"), 0)
+            val v = BloomPass.verticalDirection(1f / prevH)
+            GLES20.glUniform2f(GLES20.glGetUniformLocation(verticalProgram, "uDirection"), v[0], v[1])
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+            prevTex = mipTexB[i]
+            prevW = mipW[i]
+            prevH = mipH[i]
+        }
+
+        // Subida aditiva: combine = base + w0*m0 + w1*m1 + w2*m2 en mipCombine
+        // (1/2). Los mips mas pequenos se leen con LINEAR (upsample).
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, mipCombineFbo)
+        GLES20.glViewport(0, 0, bloomWidth, bloomHeight)
+        GLES20.glUseProgram(mipCombineProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sourceTex); GLES20.glUniform1i(uCombScene, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mipTexB[0]); GLES20.glUniform1i(uCombM0, 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mipTexB[1]); GLES20.glUniform1i(uCombM1, 2)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mipTexB[2]); GLES20.glUniform1i(uCombM2, 3)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        return mipCombineTex
+    }
+
     fun release() {
         if (bloomTexA != 0) GLES20.glDeleteTextures(1, intArrayOf(bloomTexA), 0)
         if (bloomTexB != 0) GLES20.glDeleteTextures(1, intArrayOf(bloomTexB), 0)
         if (ldrTex != 0) GLES20.glDeleteTextures(1, intArrayOf(ldrTex), 0)
         if (gradeTex != 0) GLES20.glDeleteTextures(1, intArrayOf(gradeTex), 0)
+        if (mipCombineTex != 0) GLES20.glDeleteTextures(1, intArrayOf(mipCombineTex), 0)
+        for (i in 0 until MIP_LEVELS) {
+            if (mipTexA[i] != 0) GLES20.glDeleteTextures(1, intArrayOf(mipTexA[i]), 0)
+            if (mipTexB[i] != 0) GLES20.glDeleteTextures(1, intArrayOf(mipTexB[i]), 0)
+            if (mipA[i] != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(mipA[i]), 0)
+            if (mipB[i] != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(mipB[i]), 0)
+        }
         if (bloomFboA != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboA), 0)
         if (bloomFboB != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(bloomFboB), 0)
         if (ldrFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(ldrFbo), 0)
         if (gradeFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(gradeFbo), 0)
+        if (mipCombineFbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(mipCombineFbo), 0)
         if (quadVbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
         if (quadVao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(quadVao), 0)
         if (thresholdProgram != 0) GLES20.glDeleteProgram(thresholdProgram)
@@ -334,14 +447,18 @@ class PostProcessChain(
         if (toneProgram != 0) GLES20.glDeleteProgram(toneProgram)
         if (godRaysProgram != 0) GLES20.glDeleteProgram(godRaysProgram)
         if (gradeProgram != 0) GLES20.glDeleteProgram(gradeProgram)
+        if (mipCombineProgram != 0) GLES20.glDeleteProgram(mipCombineProgram)
         bloomTexA = 0
         bloomTexB = 0
         ldrTex = 0
         gradeTex = 0
+        mipCombineTex = 0
         bloomFboA = 0
         bloomFboB = 0
         ldrFbo = 0
         gradeFbo = 0
+        mipCombineFbo = 0
+        for (i in 0 until MIP_LEVELS) { mipTexA[i] = 0; mipTexB[i] = 0; mipA[i] = 0; mipB[i] = 0 }
         quadVbo = 0
         quadVao = 0
         thresholdProgram = 0
@@ -350,10 +467,30 @@ class PostProcessChain(
         toneProgram = 0
         godRaysProgram = 0
         gradeProgram = 0
+        mipCombineProgram = 0
         ready = false
     }
 
     private companion object {
+        private const val MIP_LEVELS = 3
+
+        private const val MIP_COMBINE_FRAGMENT = """
+precision mediump float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uScene; // bloom base 1/2
+uniform sampler2D uM0;    // mip 1/4
+uniform sampler2D uM1;    // mip 1/8
+uniform sampler2D uM2;    // mip 1/16
+void main() {
+    vec3 base = texture(uScene, vUv).rgb;
+    vec3 m0 = texture(uM0, vUv).rgb * 0.5;
+    vec3 m1 = texture(uM1, vUv).rgb * 0.25;
+    vec3 m2 = texture(uM2, vUv).rgb * 0.125;
+    fragColor = vec4(base + m0 + m1 + m2, 1.0);
+}
+"""
+
         private val QUAD_VERT = """
             precision highp float;
             layout(location = 0) in vec2 aPos;

@@ -14,6 +14,8 @@ import com.valledemena.ionosphere.core.PlaceholderGlobeTexture
 import com.valledemena.ionosphere.core.SolarWindGeometry
 import com.valledemena.ionosphere.core.SatelliteGeometry
 import com.valledemena.ionosphere.core.WsprArcGeometry
+import com.valledemena.ionosphere.core.VanAllenGeometry
+import com.valledemena.ionosphere.core.GeospaceOverlayGeometry
 import com.valledemena.ionosphere.core.iono.DensityVolume
 import com.valledemena.ionosphere.core.iono.SLICE_OPACITY_DEFAULT
 import com.valledemena.ionosphere.core.iono.SlicePair
@@ -244,6 +246,19 @@ class GlobeRenderer(
     @Volatile private var wsprSpots: List<WsprArcGeometry.Spot> = emptyList()
     private var wsprArcsOpacity = 1.0f
 
+    // F10-r1A: cinturones de Van Allen, apagado por defecto. `vanAllenKp` es el
+    // Kp para los L-shells (geometria pura); sin kp finito no se dibuja.
+    private var vanAllen: VanAllenRenderer? = null
+    @Volatile private var vanAllenLayerEnabled = false
+    @Volatile private var vanAllenKp = Double.NaN
+    private var vanAllenOpacity = 1.0f
+
+    // F10-r1B: overlays geospace (anillo Dst + greyline), apagado por defecto.
+    private var geoOverlay: GeospaceOverlayRenderer? = null
+    @Volatile private var geoOverlayEnabled = false
+    @Volatile private var geoOverlayDstNT = Double.NaN
+    private var geoOverlayOpacity = 1.0f
+
     // R4.5 P4b: capa de cortina, apagada por defecto (`SliceLayer.h:41`). El
     // volumen se inyecta y hoy es null: R4.6 cablea `profileGrid` +
     // `buildDensityVolume` y con eso llega el gate visual.
@@ -343,6 +358,12 @@ class GlobeRenderer(
         // F6c: capa de arcos WSPR. Mismo patron de ciclo de vida.
         wsprArcs?.release()
         wsprArcs = WsprArcsRenderer().also { it.init() }
+        // F10-r1A: cinturones de Van Allen. Mismo patron de ciclo de vida.
+        vanAllen?.release()
+        vanAllen = VanAllenRenderer().also { it.init() }
+        // F10-r1B: overlays geospace (anillo Dst + greyline). Mismo patron.
+        geoOverlay?.release()
+        geoOverlay = GeospaceOverlayRenderer().also { it.init() }
         // R4.5 P4b: capa de cortina, apagada por defecto. Si la superficie se
         // recrea, la instancia anterior se libera antes de crear la nueva: sus
         // handles pertenecen a un contexto ya perdido y no se reutilizan, y la
@@ -521,6 +542,11 @@ class GlobeRenderer(
         // no dibuja nada.
         drawAurora()
 
+        // F10-r1B: overlays geospace (anillo Dst + greyline) antes de la
+        // magnetosfera (aditivo, marco geografico). Apagados por defecto; sin
+        // Dst/terminador validos no dibujan nada.
+        drawGeoOverlay()
+
         // F4: magnetosfera 3D despues de la aurora y antes de la atmosfera
         // (aditivo, marco solar al Sol). Apagada por defecto; sin parametros
         // validos no dibuja nada.
@@ -545,6 +571,11 @@ class GlobeRenderer(
         // (marco geografico, rota con el globo). Apagados por defecto; sin
         // spots validos no dibujan nada.
         drawWsprArcs()
+
+        // F10-r1A: cinturones de Van Allen despues de los arcos WSPR y antes
+        // de la atmosfera (marco geografico/dipolar). Apagados por defecto;
+        // sin Kp finito no dibujan nada.
+        drawVanAllen()
 
         if (drawAtmosphere) {
             // Pase del shell (atmosfera): aditivo, BackSide espejado con cull front,
@@ -772,6 +803,28 @@ class GlobeRenderer(
         if (!wsprArcs3dEnabled) return
         val layer = wsprArcs ?: return
         layer.draw(mvp, wsprSpots, wsprArcsOpacity)
+    }
+
+    /**
+     * F10-r1A: dibuja los cinturones de Van Allen. Solo con la capa encendida y
+     * Kp finito; sin datos no dibuja. Marco geografico/dipolar: `mvp`.
+     */
+    private fun drawVanAllen() {
+        if (!vanAllenLayerEnabled) return
+        val layer = vanAllen ?: return
+        if (!vanAllenKp.isFinite()) return
+        layer.draw(mvp, vanAllenKp, VAN_ALLEN_AXIS, vanAllenOpacity)
+    }
+
+    /**
+     * F10-r1B: dibuja los overlays geospace (anillo Dst + greyline). Solo con
+     * la capa encendida y Dst/sunDir validos; sin datos no dibuja. Marco
+     * geografico: `mvp` (el greyline usa el terminator del sunDir del frame).
+     */
+    private fun drawGeoOverlay() {
+        if (!geoOverlayEnabled) return
+        val layer = geoOverlay ?: return
+        layer.draw(mvp, geoOverlayDstNT, sunDir, geoOverlayOpacity)
     }
 
     /**
@@ -1391,6 +1444,56 @@ class GlobeRenderer(
         wsprSpots = emptyList()
     }
 
+    // ---- F10-r1A Van Allen belts ----
+
+    /**
+     * F10-r1A: enciende/apaga los cinturones de Van Allen. OFF por defecto.
+     * Solo dibuja con Kp finito (`setVanAllenParams`).
+     */
+    fun setShowVanAllen(show: Boolean) {
+        if (vanAllenLayerEnabled == show) return
+        vanAllenLayerEnabled = show
+        requestFrame()
+    }
+
+    /** F10-r1A: Kp para los L-shells. NaN => no dibuja (no inventa cinturon). */
+    fun setVanAllenParams(kp: Double) {
+        if (vanAllenKp == kp) return
+        vanAllenKp = kp
+        requestFrame()
+    }
+
+    /** F10-r1A: libera la capa. Idempotente sin GL. */
+    fun disposeVanAllenLayer() {
+        vanAllen?.release()
+        vanAllen = null
+    }
+
+    // ---- F10-r1B Geospace overlays (Dst ring + greyline) ----
+
+    /**
+     * F10-r1B: enciende/apaga los overlays geospace. OFF por defecto. Solo
+     * dibuja con Dst finito y/o sunDir valido.
+     */
+    fun setShowGeoOverlay(show: Boolean) {
+        if (geoOverlayEnabled == show) return
+        geoOverlayEnabled = show
+        requestFrame()
+    }
+
+    /** F10-r1B: Dst actual (nT) para el anillo. NaN => no se dibuja el anillo. */
+    fun setGeoOverlayParams(dstNT: Double, sunDir: FloatArray) {
+        geoOverlayDstNT = dstNT
+        // sunDir se lee del frame; aqui no hace falta duplicarlo.
+        requestFrame()
+    }
+
+    /** F10-r1B: libera la capa. Idempotente sin GL. */
+    fun disposeGeoOverlayLayer() {
+        geoOverlay?.release()
+        geoOverlay = null
+    }
+
     // ---- F7 post-process grade ----
 
     /**
@@ -1424,6 +1527,12 @@ class GlobeRenderer(
     fun setGradeTime(sec: Float) {
         postChain?.setGradeTime(sec)
         requestFrame()   // el grano solo anima si alguien pide frames (WHEN_DIRTY)
+    }
+
+    /** F10-r1C: bloom por cadena mip. OFF por defecto; con OFF salida identica. */
+    fun setBloomMipsEnabled(enabled: Boolean) {
+        postChain?.setBloomMipsEnabled(enabled)
+        requestFrame()
     }
 
     private fun requestFrame() {
@@ -1502,6 +1611,13 @@ class GlobeRenderer(
     companion object {
         private const val TAG = "GlobeRenderer"
         private val IDENTITY_MATRIX = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+
+        /**
+         * Eje dipolar IGRF declarado para los cinturones de Van Allen: norte
+         * geografico +Y (paridad con el default del desktop `VanAllenBelts`
+         * `axis_=+Y` cuando no se inyecta IGRF).
+         */
+        private val VAN_ALLEN_AXIS = floatArrayOf(0f, 1f, 0f)
 
         private const val VERTEX_BODY = """
 uniform mat4 uMvp;
