@@ -1,5 +1,6 @@
 package com.valledemena.ionosphere.data.source.ionosondes
 
+import com.valledemena.ionosphere.core.HostGate
 import com.valledemena.ionosphere.data.DataTtl
 import com.valledemena.ionosphere.data.model.IonosondeData
 import com.valledemena.ionosphere.data.model.IonosondeParser
@@ -40,34 +41,56 @@ class IonosondeAdapter(
     private val stations: List<String> = CORE_STATIONS,
     private val anchorStations: Set<String> = ANCHOR_STATIONS.toSet(),
     private val antiHerdDelayMs: Long = 250,
+    private val coldStartStaggerMs: Long = 12_000L,
 ) {
-    private var lastFailedRoundAt: Long = Long.MIN_VALUE
+    @Volatile private var lastFailedRoundAt: Long = Long.MIN_VALUE
+
+    // Puerta de host pura (F10 ronda 2): backoff exponencial 429/5xx y base
+    // persistente 403/404 sobre el host LGDC; en memoria (se pierde al cerrar).
+    private val hostGate = HostGate()
+
+    // Estaciones ya intentadas en algun arranque: el arranque en frio de una
+    // estacion nunca intentada se espacia MAs en el tiempo (coldStartStaggerMs)
+    // en lugar de disparar ~21 peticiones con 250 ms de cortesia.
+    private val attemptedStations = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /**
      * Bloque de degradacion documentado (E2, rama (B) de H3) + S6 alineado.
      *
      * Web site: fetchText devuelve null en !res.ok o en catch. Este adapter
      * hace por-peticion (runCatching) y, segun S6, diferencia:
-     *   -(Sql) excepcion de transporte con ronda completa fallida y sin
-     *     cache -> Failed (con cache -> Cached stale).
+     *   - excepcion de transporte con ronda completa fallida y sin cache ->
+     *     Failed (con cache -> Cached stale).
      *   - bodies no-ok (404/504) sin datos y sin cache -> Live("unavailable")
      *     (rama (B) documentada, exactamente lo visado con el 504 real de lgdc).
      *   - cache no se envenena: solo `store()` cuando hay una IonosondeData
-     *     valida (isNotEmpty ? cacheable).
+     *     valida (isNotEmpty -> cacheable).
      *
-     * Failover kc2g (W-4 clase 244, ruling 243): FAILOVER-ONLY ?" kc2g se
+     * Failover kc2g (W-4 clase 244, ruling 243): FAILOVER-ONLY, kc2g se
      * consulta UNICAMENTE cuando la ronda LGDC queda sin estaciones. Con
      * primario vivo, kc2g ni se toca (0 llamadas). Fuente del payload:
      * "kc2g fallback". Mando de precedencia live > kc2g > cache (techo 24 h)
      * > model.
      *
-     * Anti-rebano: cortesia 250 ms entre estaciones LGDC + ventana down de
-     * DataTtl.IONOSONDES_ANTI_HERD_MS (5 min) tras ronda fallida, sirviendo
-     * el fallback directo sin martillar LGDC (referencias de funcion:
-     * KC2G_SOURCE y el token IONOSONDES_ANTI_HERD_MS deben aparecer).
+     * Anti-rebano: cortesia [antiHerdDelayMs] (250 ms) entre estaciones LGDC ya
+     * intentadas + ventana down de DataTtl.IONOSONDES_ANTI_HERD_MS (5 min) tras
+     * ronda fallida, sirviendo el fallback directo sin martillar LGDC. El
+     * ARRANQUE EN FRIO de estaciones nunca intentadas en esta instancia se
+     * espacia con [coldStartStaggerMs] (12 s) en lugar de ~21 peticiones con
+     * 250 ms (paridad con el pollRound del desktop).
      */
     suspend fun fetch(): Outcome<IonosondeData> {
         val now = clock()
+        // Puerta de host (LGDC): tras un fallo 429/5xx/403/404 no se vuelve a
+        // martillar el host hasta que acaba el backoff.
+        if (!hostGate.canFetch(now)) {
+            val gated = cache?.load("ionosondes")
+            if (gated != null) {
+                val v = runCatching { Json.decodeFromString<IonosondeData>(gated.rawJson) }.getOrNull()
+                if (v != null) return Outcome.Cached(v, gated.source, gated.fetchedAtMs, true)
+            }
+            return Outcome.Failed(IllegalStateException("LGDC en backoff (HostGate)"))
+        }
         val hit = cache?.load("ionosondes")
         val cached = hit?.let { h ->
             runCatching { Json.decodeFromString<IonosondeData>(h.rawJson) }.getOrNull()?.let { v ->
@@ -93,31 +116,41 @@ class IonosondeAdapter(
         var anyFailure = false
         var transportFailure = false
         var catalogTransportFailure = false
-        var catalogLogicalFailure = false
         val catResp = runCatching { http.get(URL_CATALOG) }
         val catalogHtml = catResp.getOrNull()?.let { r ->
             if (r.ok) r.body else null
         }
-        if (catResp.isFailure) { transportFailure = true; anyFailure = true; catalogTransportFailure = true }
-        if (catalogHtml == null && !(catResp.isFailure)) { anyFailure = true; catalogLogicalFailure = true }
-        if (catalogHtml == null) { anyFailure = true }
-        if (catalogTransportFailure) { anyFailure = true }
+        // La puerta clasifica el codigo HTTP del host LGDC (2xx resetea, 429/5xx
+        // crece, 403/404 base). Sin respuesta HTTP no cambia el estado.
+        val catResult = catResp.getOrNull()
+        if (catResult != null) hostGate.onResult(catResult.code, now)
+        if (catalogHtml == null) {
+            // Catalogo sin HTML: fallo de transporte (excepcion) o logico (no-ok/vacio).
+            anyFailure = true
+            if (catResp.isFailure) {
+                transportFailure = true
+                catalogTransportFailure = true
+            }
+        }
 
         val meta = if (catalogHtml != null) IonosondeParser.parseCatalog(catalogHtml).associateBy { it.code } else emptyMap()
-        if (meta.isEmpty() && catalogHtml != null) { /* catalog vazio legitimamente; no fallo */ }
         val extra = loadExtras(now, anchorStations)
 
         val stationData = mutableListOf<IonosondeStation>()
         for ((idx, code) in stations.withIndex()) {
             val info = meta[code]
             if (info == null) {
-                if (anyFailure.not()) {
-                    // no datos del catalogo: solo cuenta como fallo si el catalogo trajo HTML
-                }
                 delay(antiHerdDelayMs)
                 continue
             }
+            // Arranque en frio: una estacion nunca intentada se espacia mas
+            // (coldStartStaggerMs) para no disparar ~21 peticiones con 250 ms.
+            val coldStart = idx > 0 && code !in attemptedStations
+            val slotDelay = if (coldStart) coldStartStaggerMs else antiHerdDelayMs
             val stationResp = runCatching { http.get("$GETBEST?ursiCode=$code&charName=foF2&fromDate=${fmt(now - 168L * 60 * 60 * 1000)}&toDate=${fmt(now)}") }
+            val stationResult = stationResp.getOrNull()
+            if (stationResult != null) hostGate.onResult(stationResult.code, now)
+            attemptedStations.add(code)
             val text = stationResp.getOrNull()?.let { r -> if (r.ok) r.body else null }
             if (stationResp.isFailure) transportFailure = true
             if (stationResp.isFailure || text == null || text.contains("STATUS: ERROR")) anyFailure = true
@@ -143,15 +176,11 @@ class IonosondeAdapter(
                     stationData.add(sd)
                 }
             }
-            if (idx < stations.size - 1) delay(antiHerdDelayMs)
+            if (idx < stations.size - 1) delay(slotDelay)
         }
 
         val isFailedRound = anyFailure && stationData.isEmpty()
         if (isFailedRound) lastFailedRoundAt = now
-
-        if (isFailedRound) {
-            lastFailedRoundAt = now
-        }
 
         // FAILOVER-ONLY: solo si la ronda LGDC quedo sin estaciones (live solo).
         val live = stationData
@@ -172,7 +201,8 @@ class IonosondeAdapter(
         if (finalStations.isEmpty()) {
             if (transportFailure) {
                 return Outcome.Failed(
-                    if (catalogTransportFailure) NullPointerException("catalog transport") else java.io.IOException("ionosonde transport failure"),
+                    if (catalogTransportFailure) java.io.IOException("catalog transport failure")
+                    else java.io.IOException("ionosonde transport failure"),
                 )
             }
             val unavailable = IonosondeData(
@@ -196,7 +226,6 @@ class IonosondeAdapter(
         if (finalStations.isNotEmpty()) {
             cache?.store("ionosondes", data.source, Json.encodeToString(IonosondeData.serializer(), data), now)
         }
-        if (live.isEmpty() && finalStations.isEmpty()) lastFailedRoundAt = now
         return Outcome.Live(data, data.source, now)
     }
 
@@ -238,6 +267,10 @@ class IonosondeAdapter(
                 B0 = 100.0,
                 B1 = 3.0,
                 stale = ks.timeMs.isFinite() && (now - ks.timeMs) > 6L * 60 * 60 * 1000L,
+                // HONESTIDAD kc2g (paridad LayerProfile.h del desktop): kc2g no
+                // mide B0/B1; se adoptan unos ESTIMADOS declarados (100.0/3.0)
+                // y se sellan como tales en la UI (estampa visible).
+                b0b1Estimated = true,
             )
         }
     }
@@ -268,11 +301,6 @@ class IonosondeAdapter(
             is kotlinx.serialization.json.JsonObject -> vv.toMap()
             else -> vv.toString()
         }
-    }
-
-    private suspend fun loadCatalog(now: Long): Map<String, IonosondeParser.StationInfo> {
-        val html = runCatching { http.get(URL_CATALOG) }.getOrNull()?.let { if (it.ok) it.body else null } ?: return emptyMap()
-        return IonosondeParser.parseCatalog(html).associateBy { it.code }
     }
 
     private suspend fun loadExtras(now: Long, anchors: Set<String>) =

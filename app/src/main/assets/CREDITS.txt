@@ -1,5 +1,5 @@
-NASA Earth imagery - display parity assets (R4 ii, decision D5/D7)
-====================================================================
+NASA Earth & Moon imagery - display parity assets (R4 ii, decision D5/D7)
+==========================================================================
 
 earth-day.jpg
   Source: NASA Blue Marble (day imagery), public domain.
@@ -7,10 +7,21 @@ earth-day.jpg
   SHA-256: 99f5faad74efe985fbf1714c8be7296ca9999759a1215b65f99b7f1df278dde5
 
 earth-night.png
-  Source: NASA Black Marble (night lights), public domain.
+  Source: NASA SVS 30003 dmsp_4096.png (night lights), public domain.
+    Credit: Image courtesy NASA GSFC Visualization Studio / NASA SVS 30003.
+    (docs/ASSETS.md identifica la procedencia exacta del recurso nocturno.)
   Size: 27964110 bytes
   SHA-256: bfc05c5de429e52de8f6ab92fe0022df2041f648a6983cb4fede68ccf05ce795
+  Nota: el PNG original trae un chunk zTXt de ~23 MB (85% del fichero) que se
+  descarta al empaquetar y en tiempo de ejecución (PngAssetSanitizer); el asset
+  empaquetado no lleva ese metadato.
+
+moon-1k.jpg
+  Source: textura lunar / dominio público.
+  Size: 139068 bytes
 
 License: NASA media are in the public domain. Attribution is provided for
-provenance only. These files are the original NASA assets, byte-exact, with
-no recompression or resampling.
+provenance only. These files are the original NASA assets, byte-exact, with no
+recompression or resampling. En el APK, `earth-night.png` se empaqueta saneado:
+una tarea Gradle (`stripAssetTextChunks`) elimina el chunk `zTXt` de ~23 MB
+antes del empaquetado (politica de chunks identica a PngAssetSanitizer).

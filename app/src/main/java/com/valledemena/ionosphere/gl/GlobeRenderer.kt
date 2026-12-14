@@ -410,8 +410,11 @@ class GlobeRenderer(
         GLES20.glUseProgram(0)
         textureId = uploadTextureFromAsset("earth-day.jpg", srgb = true)
             ?: uploadTexture(PlaceholderGlobeTexture.TIER_MEDIUM_WIDTH, PlaceholderGlobeTexture.TIER_MEDIUM_HEIGHT)
-        nightTextureId = uploadTextureFromAsset("earth-night.png", srgb = true)
-            ?: uploadTextureFromBitmap(R.drawable.earth_night, srgb = true)
+        nightTextureId = uploadTextureFromAsset("earth-night.png", srgb = true) ?: 0
+        // Nota F11-2: earth-night.png se empaqueta ya saneado (sin chunk zTXt)
+        // por la tarea stripAssetTextChunks, asi que el asset decodifica siempre;
+        // el PngAssetSanitizer en memoria queda como defensa en profundidad. Ya
+        // no hay copia reducida en res/drawable-nodpi que sirva de fallback.
 
         lastCameraFrameMs = 0L
 
@@ -1063,15 +1066,6 @@ class GlobeRenderer(
         textureWidth = width
         textureHeight = height
         return id
-    }
-
-    private fun uploadTextureFromBitmap(resId: Int, srgb: Boolean = false): Int {
-        val opts = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-            inScaled = false
-        }
-        val bmp = BitmapFactory.decodeResource(context.applicationContext.resources, resId, opts)
-        return uploadBitmap(bmp, srgb)
     }
 
     /** D5: NASA original assets, byte-exact, decoded straight from app assets.

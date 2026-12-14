@@ -1,6 +1,7 @@
 package com.valledemena.ionosphere.data.source
 
 import com.valledemena.ionosphere.core.HorizonsParse
+import com.valledemena.ionosphere.core.HostGate
 import com.valledemena.ionosphere.core.HorizonsParse.Fix
 import com.valledemena.ionosphere.data.net.HttpClient
 import com.valledemena.ionosphere.data.net.NetCache
@@ -39,6 +40,9 @@ class VoyagerAdapter(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    // Puerta de host pura (F10 ronda 2): backoff exponencial 429/5xx y base
+    // persistente 403/404 sobre JPL Horizons; en memoria (se pierde al cerrar).
+    private val hostGate = HostGate()
 
     /** Velocidad del viento solar km/s para fechar el rango (no usado exterior). */
     suspend fun fetch(): Outcome<List<Fix>> {
@@ -46,13 +50,26 @@ class VoyagerAdapter(
         val cached = loadCached(now)
         cached?.let { if (!it.stale) return Outcome.Cached(it.fixes, it.source, it.fetchedAtMs, false) }
 
+        // Puerta de host: tras un fallo no se reintenta hasta el backoff.
+        if (!hostGate.canFetch(now)) {
+            return if (cached != null) {
+                Outcome.Cached(cached.fixes, cached.source, cached.fetchedAtMs, true)
+            } else {
+                Outcome.Failed(IllegalStateException("Horizons en backoff"))
+            }
+        }
+
         val fixes = mutableListOf<Fix>()
         var anyFetch = false
         var anyOk = false
         val errors = mutableListOf<String>()
         for (probe in PROBES) {
             val resp = runCatching { http.get(horizonsUrl(probe.command)) }
-            val text = resp.getOrNull()?.let { if (it.ok) it.body else null }
+            val httpResult = resp.getOrNull()
+            // La puerta clasifica el codigo HTTP (200/3xx resetea, 429/5xx crece,
+            // 403/404 base). Sin respuesta HTTP no cambia el estado.
+            if (httpResult != null) hostGate.onResult(httpResult.code, now)
+            val text = httpResult?.let { if (it.ok) it.body else null }
             if (resp.isFailure) errors.add("$probe.name: ${resp.exceptionOrNull()?.message}")
             if (text == null) continue
             anyFetch = true

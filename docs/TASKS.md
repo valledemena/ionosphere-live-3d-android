@@ -22,7 +22,7 @@ documento canónico.
 | R2 | Nucleo de datos (contrato v1) | **cerrado** (issue #4 closed 2026-11-06, SHA ac31886) |
 | R3 | Escena v1 (lenguaje visual) | **cerrado 2026-11-14**: R3.0-R3.3 cerrados 2026-11-07; R3.4 cerrado (PR #39 merge `e12e100`; gate T4/T6 umbral 29,5; T7) |
 | R4 | Tiempo y profundidad | **cerrada 2026-11-22**: acta `0446`, merge `6cbb796`, CI `44971098915` 3/3; Q3 14/18 + 4/18; 19,6 %/h (REPLAY pausado, volumen ON, HIGH=64) |
-| R5 | Cielo vivo | **mantenida en el plan, diferida** hasta la reanudación de Android (decisión de David, 2026-11-22: reforma previa de la app desktop C++ y de la app web) |
+| R5 | Cielo vivo | **reactivado en `feat/parity-desktop`** (track de paridad, reanudado tras el aparcamiento): aurora, magnetosfera, viento solar, ruta HF, satélites, arcos WSPR, Van Allen, overlay geoespacial, líneas de campo v2, funnel, río, y post-proceso (bloom/TAA/LUT/DOF). La fase canónica R5 sigue en el roadmap; el track de paridad avanza sus capas |
 | R6 | Release | **release del estado verificado desde `6cbb796`** (decisión de David, 2026-11-22); artefacto (tag/APK) a crear según su instrucción |
 
 Aviso de nomenclatura: el track de **paridad visual** cerrado el 2026-11-13 usa
@@ -32,19 +32,22 @@ diga "paridad-R5" habla del track, no de esta fase; R4 está cerrada y R5 sigue
 en el plan, diferida.
 
 **R5 — Cielo vivo**: satélites, CME/ENLIL, WSPR, lightning, electrojets,
-cinturones, anillo 1963 y magnetosfera. Se mantiene y se difiere hasta que se
-reanude Android, tras la reforma previa de la app desktop C++ y de la app web.
+cinturones, anillo 1963 y magnetosfera. Reanudado como **track de paridad** en
+`feat/parity-desktop` (ver tabla y "Estado del plan"); las capas se van portando
+por rondas independientes de la reforma de la app desktop C++/web.
 
 ## Estado del plan (2026-11-22, decisión de David, acta `0448`)
 
 - **R4**: cerrada (acta `0446`) contra `main 6cbb796`, CI `44971098915` 3/3.
   Los cuatro ítems abiertos de esa acta quedan registrados en la línea Android,
   sin acción mientras dure el aparcamiento.
-- **Android**: **aparcado**. No se abren slices de código; `main` queda
-  congelado en `6cbb796`, salvo decisión explícita de David. La congelación
-  admite PRs docs-only de estado como este (sin este carve-out, «documentación
-  al día» y «main congelado» serían contradictorios). La reanudación de Android
-  es decisión explícita de David, no automática al terminar ningún slice.
+- **Android**: **reanudado en la rama `feat/parity-desktop`** (track de paridad
+  de capas). `main` quedó congelado en `6cbb796` durante el aparcamiento; el
+  trabajo de paridad vive en `feat/parity-desktop`, que ya porta capas a través
+  de R5 (aurora, magnetosfera, viento solar, ruta HF, satélites, arcos WSPR,
+  Van Allen, overlay geoespacial, líneas de campo v2, funnel, río y el post de
+  bloom/TAA/LUT/DOF). El merge de estas capas a `main`/release sigue siendo
+  decisión explícita de David, no automática al terminar ningún slice.
 - **Track activo — reforma de la app desktop C++ y de la app web**: namespace
   **DW** (confirmado por David), con slices `DW.n/cpp` y `DW.n/web`. Cada slice
   lleva pre-registro con head exacto, criterio de aceptación binario e

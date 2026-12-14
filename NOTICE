@@ -2,9 +2,10 @@ Ionosphere Live 3D — Android
 Copyright (C) 2026 David López / colaboradores
 Licencia del proyecto: GNU General Public License v3.0 (ver LICENSE)
 
-Este producto incluye software de terceros. Cada componente se usa bajo su
-propia licencia, listada a continuación. No se distribuye ningún asset gráfico,
-sonoro o de datos de terceros en este repositorio.
+Este producto incluye software y datos de terceros. Cada componente se usa bajo
+su propia licencia, listada a continuación. Este repositorio distribuye tres
+texturas del globo (NASA/TIERRA y LUNA) y consume en tiempo de ejecución datos
+de las fuentes públicas citadas en la sección de datos.
 
 -------------------------------------------------------------------------------
 COMPONENTES DE SOFTWARE
@@ -44,12 +45,39 @@ consulta antes de integrarlo (regla del PR de R1).
 ASSETS GRÁFICOS
 -------------------------------------------------------------------------------
 
-La textura del globo (2048×1024, equirectangular) se genera en tiempo de
-ejecución mediante código del propio proyecto
-(`core/PlaceholderGlobeTexture.kt`). No es un archivo de imagen distribuido ni
-proviene de un tercero: no hay asset que atribuir, y no representa geografía
-real. Queda cubierta por la GPL-3.0 de este repositorio.
+El globo usa tres texturas empaquetadas en `app/src/main/assets/`. Procedencia
+completa en `docs/ASSETS.md` y `app/src/main/assets/CREDITS.txt`:
 
-No se distribuyen fixtures, capturas ni datos del Observatori de l'Ebre (SAO /
+- earth-day.jpg — NASA Blue Marble (día), dominio público.
+- earth-night.png — NASA SVS 30003 `dmsp_4096.png` (iluminación nocturna;
+  attribution "Image courtesy NASA GSFC Visualization Studio / NASA SVS 30003"),
+  dominio público. El PNG original trae un chunk `zTXt` de ~23 MB que se elimina
+  al empaquetar (tarea Gradle `stripAssetTextChunks`) y en tiempo de ejecución
+  (`PngAssetSanitizer`) si llegara alguno.
+- moon-1k.jpg — textura lunar, dominio público.
+
+El `PlaceholderGlobeTexture.kt` solo se usa como respaldo si una textura real
+no decodifica; no es la fuente principal de la superficie.
+
+-------------------------------------------------------------------------------
+DATOS (fuentes públicas consumidas en tiempo de ejecución)
+-------------------------------------------------------------------------------
+
+La app no redistribuye estos datos; los obtiene en vivo de sus fuentes públicas:
+
+- GIRO (Global Ionospheric Radio Observatory) — ionosondas. Cita: B. W.
+  Reinisch y I. A. Galkin, "Advances in Radio Sounding of the Ionosphere",
+  Radio Science 46, 2011, doi:10.1029/2010RS004573; datos bajo CC BY-NC-SA.
+- SWPC / NOAA — pronóstico e índices de viento solar y geomagnéticos, D-RAP.
+- IGRF — modelo de campo geomagnético (IAGA).
+- CelesTrak — elementos orbitales TLE (satélites).
+- WSPRnet — spots WSPR (modo débil).
+- JPL Horizons — efemérides de sondas (Voyager 1/2).
+- SOHO / LASCO, SDO / AIA — imágenes del Sol.
+- Kyoto WDC for Geomagnetism — índices Dst.
+
+No se redistribuyen fixtures, capturas ni datos del Observatori de l'Ebre (SAO /
 EB040). Esa regla es dura y viene del proyecto de escritorio: sin permiso escrito
 del Observatori, no se redistribuye nada suyo.
+
+Licencia general de la app: GPL-3.0 (ver LICENSE).

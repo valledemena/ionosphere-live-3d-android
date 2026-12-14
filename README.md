@@ -15,8 +15,8 @@ Gate de dispositivo en curso. Ver `docs/DATA_LAYER.md`.
 - Una actividad (`MainActivity`) con Compose Material 3 y **una única vista**:
   el globo. Sin pantallas inventadas (el HUD es R3).
 - Renderer propio sobre **OpenGL ES 3.x** (`#version 310 es`, respaldo
-  `300 es`): malla esférica UV generada en código, textura equirectangular
-  procedural, mipmaps, iluminación difusa.
+  `300 es`): malla esférica UV generada en código, textura equirectangular de
+  día/noche (assets NASA), mipmaps, iluminación difusa.
 - **Render-on-demand**: `RENDERMODE_WHEN_DIRTY` + `Choreographer` con techo de
   30 fps, y parada en `ON_STOP`. Nada se dibuja en segundo plano.
 - **Capa de datos (R2 completa)**: modelos espejo + schemas en
@@ -50,7 +50,7 @@ app/src/main/java/com/valledemena/ionosphere/
 └── core/                    lógica pura, testeada en JVM
     ├── Rotation.kt          reloj de rotación y techo de FPS
     ├── SphereMesh.kt        malla esférica UV
-    └── PlaceholderGlobeTexture.kt  textura procedural 2048×1024
+    └── PlaceholderGlobeTexture.kt  respaldo procedural (solo si falla la textura real)
 └── data/                    capa de datos (R2 convenience)
     ├── DataTtl.kt           TTLs por fuente
     ├── model/*              espejo Kotlin de los payloads web
@@ -59,11 +59,20 @@ app/src/main/java/com/valledemena/ionosphere/
 
 ## Procedencia de assets
 
-La textura del globo es **procedural**, generada en el dispositivo por el propio
-código (GPL-3.0, este repo). No es una imagen de terceros, no es geografía real y
-no requiere atribución externa. Cuando entre una textura real (Blue Marble u otra
-con licencia declarada), sustituye a esta sin tocar el renderer. Detalle en
-`NOTICE`.
+El globo usa tres texturas empaquetadas en `app/src/main/assets/`:
+
+- `earth-day.jpg` — NASA Blue Marble (día), dominio público.
+- `earth-night.png` — NASA SVS 30003 `dmsp_4096.png` (iluminación nocturna,
+  credit "NASA GSFC Visualization Studio / NASA SVS 30003"), dominio público.
+- `moon-1k.jpg` — textura lunar, dominio público.
+
+En el APK, `earth-night.png` va **saneado** (sin el chunk `zTXt` de ~23 MB):
+una tarea Gradle (`stripAssetTextChunks`) lo reescribe antes de empaquetar.
+
+Procedencia y atribución completas en `docs/ASSETS.md` y
+`app/src/main/assets/CREDITS.txt`. `PlaceholderGlobeTexture.kt` solo se usa como
+respaldo si una textura real no decodifica. No son geografía sintética ni de
+terceros sin licencia; se distribuyen con su atribución.
 
 ## Coordinación
 

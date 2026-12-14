@@ -32,22 +32,28 @@ object StationPopupModel {
     fun content(station: IonosondeStation, data: IonosondeData, ageLabel: String): Content {
         val title = station.name.ifBlank { "sin nombre" }
         val stale = station.stale || ageLabel.contains("(stale)", ignoreCase = true)
+        val lines = mutableListOf(
+            Line("Codigo", station.code),
+            Line("Lat/Lon", String.format(Locale.US, "%.2f, %.2f", station.lat, station.lon)),
+            Line("foF2", valueOrGap(station.foF2, "sin dato foF2")),
+            Line("MUF(3000)", valueOrGap(station.muf3000, "sin dato MUF")),
+            Line("Fuente", data.source),
+            Line("Edad", ageLabel),
+            Line(
+                "Cobertura",
+                "${data.total} con dato / ${data.catalogSize} en catalogo",
+            ),
+        )
+        // HONESTIDAD kc2g (sello declarado, paridad LayerProfile.h del desktop):
+        // B0/B1 estimados se muestran como ESTIMADOS, nunca como medidos.
+        if (station.b0b1Estimated) {
+            lines.add(Line("B0/B1", "ESTIMADOS (no medidos)"))
+        }
         return Content(
             title = title,
             code = station.code,
             stale = stale,
-            lines = listOf(
-                Line("Codigo", station.code),
-                Line("Lat/Lon", String.format(Locale.US, "%.2f, %.2f", station.lat, station.lon)),
-                Line("foF2", valueOrGap(station.foF2, "sin dato foF2")),
-                Line("MUF(3000)", valueOrGap(station.muf3000, "sin dato MUF")),
-                Line("Fuente", data.source),
-                Line("Edad", ageLabel),
-                Line(
-                    "Cobertura",
-                    "${data.total} con dato / ${data.catalogSize} en catalogo",
-                ),
-            ),
+            lines = lines,
         )
     }
 

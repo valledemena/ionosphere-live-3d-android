@@ -23,6 +23,8 @@ data class IonosondeStation(
     val B0: Double?,
     val B1: Double?,
     val stale: Boolean,
+    /** true si B0/B1 son ESTIMADOS declarados (no medidos), p. ej. failover kc2g. */
+    val b0b1Estimated: Boolean = false,
 )
 
 @Serializable

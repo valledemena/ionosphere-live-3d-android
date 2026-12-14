@@ -1,5 +1,6 @@
 package com.valledemena.ionosphere.data.source
 
+import com.valledemena.ionosphere.core.HostGate
 import com.valledemena.ionosphere.core.WsprArcGeometry
 import com.valledemena.ionosphere.core.WsprArcGeometry.Spot
 import com.valledemena.ionosphere.data.net.HttpClient
@@ -37,14 +38,30 @@ class WsprAdapter(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    // Puerta de host pura (F10 ronda 2): backoff exponencial 429/5xx y base
+    // persistente 403/404 sobre wsprnet; en memoria (se pierde al cerrar).
+    private val hostGate = HostGate()
 
     suspend fun fetch(): Outcome<List<Spot>> {
         val now = clock()
         val cached = loadCached(now)
         cached?.let { if (!it.stale) return Outcome.Cached(it.spots, it.source, it.fetchedAtMs, false) }
 
+        // Puerta de host: tras un fallo no se reintenta hasta el backoff.
+        if (!hostGate.canFetch(now)) {
+            return if (cached != null) {
+                Outcome.Cached(cached.spots, cached.source, cached.fetchedAtMs, true)
+            } else {
+                Outcome.Failed(IllegalStateException("WSPRnet en backoff"))
+            }
+        }
+
         val resp = runCatching { http.get(URL_WSPR) }
-        val body = resp.getOrNull()?.let { if (it.ok) it.body else null }
+        val httpResult = resp.getOrNull()
+        val body = httpResult?.let { if (it.ok) it.body else null }
+        // La puerta clasifica el codigo HTTP (200/3xx resetea, 429/5xx crece,
+        // 403/404 base). Sin respuesta HTTP no cambia el estado.
+        if (httpResult != null) hostGate.onResult(httpResult.code, now)
 
         if (body != null) {
             val parsed = parseTable(body, now)
