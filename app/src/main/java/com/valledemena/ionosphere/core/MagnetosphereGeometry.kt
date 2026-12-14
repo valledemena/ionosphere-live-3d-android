@@ -261,7 +261,8 @@ object MagnetosphereGeometry {
 
     // ---- Helpers privados ----
 
-    private fun alpha(bzNT: Float, dpNPa: Float): Float {
+    /** Hash de apertura (flaring) adimensional de Shue-1998. */
+    fun alpha(bzNT: Float, dpNPa: Float): Float {
         if (!bzNT.isFinite() || !dpNPa.isFinite()) return Float.NaN
         val dp = max(dpNPa, DP_MIN)
         val v = (ALPHA_0 + ALPHA_1 * bzNT) * (1f + ALPHA_2 * ln(dp))

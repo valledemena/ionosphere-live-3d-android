@@ -30,7 +30,21 @@ private const val URL_KC2G = "https://prop.kc2g.com/api/stations.json"
 private const val KC2G_SOURCE = "kc2g fallback"
 private const val KG_CUT_MS = 6L * 60 * 60 * 1000L
 
-private val CORE_STATIONS = listOf("EB040", "EA036", "PQ052", "JR055", "KL154")
+// Estaciones prioritarias del desktop (GiroAdapter.cpp PRIORITY_STATIONS,
+// Apendice B, 50 codigos). EB040 (Roquetes) primera siempre (aceptacion 4).
+// Con 50 estaciones y el arranque en frio a 12 s entre nunca intentadas, una
+// ronda completa de ~21 peticiones x estacion/poll cabe dentro del TTL de datos
+// de 10 min (DataTtl.IONOSONDES_DATA_MS); las posteriores solo re-consultan las
+// estaciones con dato, asi que no se martilla el host LGDC.
+private val CORE_STATIONS = listOf(
+    "EB040", "EA036", "PQ052", "JR055", "KL154", "KI167", "FF051", "GM037",
+    "AT138", "VT139", "OL246", "LD160", "MZ152", "RV149", "TR170", "RL052",
+    "SO148", "TR169", "DB049", "EG931", "CS839", "BC840", "AC843", "EI764",
+    "PF765", "AU930", "BVJ03", "SMK29", "TNJ20", "CAJ2M", "CXM9B", "BLJ03",
+    "LA42Q", "DW41K", "CB53N", "TO535", "IC437", "DH224", "NI135", "XI434",
+    "CS31K", "TV51R", "MA155", "MO155", "ML10L", "GR13L", "MU12K", "RM041",
+    "NDA81", "TR0P2",
+)
 private val ANCHOR_EXTRA_CHARS = listOf("foE", "foF1", "hmF2", "B0", "B1")
 private val ANCHOR_STATIONS = listOf("EB040", "JR055", "PQ052")
 
